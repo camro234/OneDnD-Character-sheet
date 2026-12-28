@@ -13386,7 +13386,7 @@ function gatherDeloafData(app, mainFile) {
   // Used below to avoid adding the same limited-use feature twice.
   const shown = new Set([...acts.action, ...acts.bonus_action, ...acts.reaction]
     .map((r) => r.name.toLowerCase())
-    .concat(abilityRows.map((r) => r.name.toLowerCase().replace(/\\s*\\(.*\\)$/, ""))));
+    .concat(abilityRows.map((r) => r.name.toLowerCase().replace(/\s*\(.*\)$/, ""))));
 
   // limited-use features not already shown as an action
   const features = [];
