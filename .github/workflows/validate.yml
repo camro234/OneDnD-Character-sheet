@@ -1,0 +1,60 @@
+name: Validate Obsidian plugin
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Validate JavaScript syntax
+        run: node --check main.js
+
+      - name: Validate plugin metadata and version history
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const manifest = JSON.parse(fs.readFileSync('manifest.json', 'utf8'));
+          const versions = JSON.parse(fs.readFileSync('versions.json', 'utf8'));
+          for (const file of ['main.js', 'manifest.json', 'styles.css', 'versions.json']) {
+            if (!fs.existsSync(file)) throw new Error(`Required plugin file missing: ${file}`);
+          }
+          if (!manifest.version) throw new Error('manifest.json has no version');
+          if (!versions[manifest.version]) {
+            throw new Error(`Version ${manifest.version} is missing from versions.json`);
+          }
+          if (versions[manifest.version] !== manifest.minAppVersion) {
+            throw new Error(`Version mapping for ${manifest.version} does not match minAppVersion`);
+          }
+          console.log(`Validated One DnD Character Sheet v${manifest.version}`);
+          NODE
+
+      - name: Package plugin for testing
+        run: |
+          VERSION=$(node -p "require('./manifest.json').version")
+          mkdir -p dist
+          zip -j "dist/onednd-character-sheet-${VERSION}.zip" main.js manifest.json styles.css
+
+      - name: Upload installable plugin package
+        uses: actions/upload-artifact@v4
+        with:
+          name: onednd-character-sheet-${{ github.sha }}
+          path: dist/*.zip
+          if-no-files-found: error
