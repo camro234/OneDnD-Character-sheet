@@ -26877,7 +26877,7 @@ module.exports = class Dnd2024CharacterSheetPlugin extends Plugin {
         const fm = (cache && cache.frontmatter) || {};
         const classes = Array.isArray(fm.cssclasses)
           ? fm.cssclasses
-          : typeof fm.cssclasses === "string" ? fm.cssclasses.split(/\\s+/) : [];
+          : typeof fm.cssclasses === "string" ? fm.cssclasses.split(/\s+/) : [];
         if (!classes.includes("dnd-sheet") && !fm.data_id) {
           new Notice("The active note doesn't look like a D&D character sheet.");
           return;
