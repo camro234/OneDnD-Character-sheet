@@ -8326,9 +8326,9 @@ function computeSpellcastingStats(mainFm, abilitiesFm) {
 // spell notes use instead ("Action"/"Bonus Action"/"Reaction"/"1 Minute").
 function castingTimeToActionType(castingTime) {
   const t = String(castingTime || "").trim().replace(/\*$/, "").trim();
-  if (/^bonus action$/i.test(t)) return "Bonus Action";
-  if (/^reaction$/i.test(t)) return "Reaction";
-  if (/^action$/i.test(t)) return "Action";
+  if (/^bonus action\\b/i.test(t)) return "Bonus Action";
+  if (/^reaction\\b/i.test(t)) return "Reaction";
+  if (/^action\\b/i.test(t)) return "Action";
   return "Other";
 }
 
@@ -10564,10 +10564,11 @@ class ActionsTracker extends MarkdownRenderChild {
       const displayed = new Set((spellsFm.display_as_attack || []).map((v) => String(v).toLowerCase()));
       for (const p of knownPages) {
         if (!displayed.has(p.file.basename.toLowerCase())) continue;
-        const time = String(p.fm["Casting Time"] || "").trim().replace(/\*$/, "").trim();
-        if (/^bonus action$/i.test(time)) spellsByGroup["Bonus Action"].push(p);
-        else if (/^reaction$/i.test(time)) spellsByGroup.Reaction.push(p);
-        else if (/^action$/i.test(time)) spellsByGroup.Action.push(p);
+        const time = p.fm["Casting Time"] || p.fm["Casting time"] || p.fm.casting_time || "";
+        const actionType = castingTimeToActionType(time);
+        if (actionType === "Bonus Action") spellsByGroup["Bonus Action"].push(p);
+        else if (actionType === "Reaction") spellsByGroup.Reaction.push(p);
+        else if (actionType === "Action") spellsByGroup.Action.push(p);
       }
       for (const g of Object.keys(spellsByGroup)) {
         spellsByGroup[g].sort((a, b) => a.file.basename.localeCompare(b.file.basename));
@@ -13330,8 +13331,43 @@ function gatherDeloafData(app, mainFile) {
     else if (t === "action") acts.action.push(row);
     else abilityRows.push({ sortLevel: 99, level: "", name: `${row.name}${row.uses ? ` (${row.uses})` : ""}`, range: row.range, atk: row.atk, source: castingClass, prepared: false });
   }
+  // Explicit "Display as attack" spell selections also belong in the
+  // matching first-page action-economy list. The PDF previously read only
+  // Actions.actions_list, so selected spells never reached these fields.
+  // Build printable rows from the character's own Spells companion without
+  // changing the underlying spell notes.
+  try {
+    const displayed = new Set((spellsFm.display_as_attack || []).map((v) => String(v).toLowerCase()));
+    const selectedSpells = resolveKnownSpellNotes(app, spellsFm.spells, mainFile.path);
+    for (const p of selectedSpells) {
+      const spellKey = p.file.basename.toLowerCase();
+      if (!displayed.has(spellKey)) continue;
+      const time = p.fm["Casting Time"] || p.fm["Casting time"] || p.fm.casting_time || "";
+      const actionType = castingTimeToActionType(time);
+      const list = actionType === "Bonus Action" ? acts.bonus_action :
+        actionType === "Reaction" ? acts.reaction :
+        actionType === "Action" ? acts.action : null;
+      if (!list || list.some((r) => r.name.toLowerCase() === spellKey)) continue;
+      const rawEffect = String(p.fm["Damage / Effect"] || p.fm["Damage/Effect"] || "").trim();
+      const effect = damageRollSplit(substituteSpellMod(
+        rawEffect,
+        spellStats.spellAbilityKey ? spellStats.modValueStr : spellsFm.spellcasting_modifier
+      ));
+      const hit = atlasHitDC(p.fm["Attack / Save"], spellStats);
+      list.push({
+        name: p.file.basename,
+        range: shortRangeText(p.fm["Range / Area"] || p.fm.Range || ""),
+        atk: hit === "–" ? "" : hit,
+        damage: effect ? [effect.formula, effect.rest].filter(Boolean).join(" ") : rawEffect,
+        uses: "",
+        raw: p.fm,
+      });
+    }
+  } catch (e) {
+    console.error("D&D Character Sheet: deloaf PDF spell-attack lookup failed", e);
+  }
+
   // limited-use features not already shown as an action
-  const shown = new Set([...acts.action, ...acts.bonus_action, ...acts.reaction].map((r) => r.name.toLowerCase()).concat(abilityRows.map((r) => r.name.toLowerCase().replace(/\s*\(.*\)$/, ""))));
   const features = [];
   for (const f of featuresFm.limited_uses || []) {
     if (!f || !String(f.name || "").trim()) continue;
