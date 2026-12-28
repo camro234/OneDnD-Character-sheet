@@ -4772,7 +4772,7 @@ const DEFAULT_CHARACTER_BODY = DEFAULT_CHARACTER_BODY_LINES.join("\n");
 // character notes created by older template versions.
 function repairCharacterSheetTabButtonDefinitions(noteText) {
   const tick = String.fromCharCode(96).repeat(3);
-  const stripQuote = (line) => line.replace(/^(?:[ \\t]*>[ \\t]?)*/, "");
+  const stripQuote = (line) => line.replace(/^(?:[ \t]*>[ \t]?)*/, "");
   const canonical = new Map();
   const templateLines = DEFAULT_CHARACTER_BODY_LINES.map(stripQuote);
   for (let i = 0; i < templateLines.length; i++) {
@@ -4780,11 +4780,11 @@ function repairCharacterSheetTabButtonDefinitions(noteText) {
     let j = i + 1;
     while (j < templateLines.length && templateLines[j].trim() !== tick) j++;
     const block = templateLines.slice(i + 1, j);
-    const id = (block.map((line) => /^id:\\s*\"?([\\w-]+)\"?\\s*$/.exec(line)).find(Boolean) || [])[1];
+    const id = (block.map((line) => /^id:\s*\"?([\w-]+)\"?\s*$/.exec(line)).find(Boolean) || [])[1];
     if (id && id.startsWith("tab-") && id.endsWith("-btn")) canonical.set(id, block);
     i = j;
   }
-  const lines = String(noteText || "").replace(/\\r\\n?/g, "\\n").split("\\n");
+  const lines = String(noteText || "").replace(/\r\n?/g, "\n").split("\n");
   const out = [];
   let replaced = 0;
   for (let i = 0; i < lines.length; i++) {
@@ -4795,16 +4795,16 @@ function repairCharacterSheetTabButtonDefinitions(noteText) {
     while (j < lines.length && stripQuote(lines[j]).trim() !== tick) j++;
     if (j >= lines.length) { out.push(lines[i]); continue; }
     const inner = lines.slice(i + 1, j).map(stripQuote);
-    const id = (inner.map((line) => /^id:\\s*\"?([\\w-]+)\"?\\s*$/.exec(line)).find(Boolean) || [])[1];
+    const id = (inner.map((line) => /^id:\s*\"?([\w-]+)\"?\s*$/.exec(line)).find(Boolean) || [])[1];
     const replacement = id && canonical.get(id);
     if (!replacement) out.push(...lines.slice(i, j + 1));
     else {
       out.push(`${prefix}${tick}meta-bind-button`, ...replacement.map((line) => `${prefix}${line}`), `${prefix}${tick}`);
-      if (replacement.join("\\n") !== inner.join("\\n")) replaced++;
+      if (replacement.join("\n") !== inner.join("\n")) replaced++;
     }
     i = j;
   }
-  return { text: out.join("\\n"), replaced };
+  return { text: out.join("\n"), replaced };
 }
 
 // The standard 5e 2024 saving throws / skills / passive senses, used to
