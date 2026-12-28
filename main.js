@@ -8371,12 +8371,17 @@ function shortRangeText(r) {
 // own render, never actually persisted to the Spells companion file, so a
 // caller outside that tracker (resyncInventoryEffects, here) would only
 // ever see them blank.
+function isAttackRollCantrip(attackSave) {
+  // Spell notes use "Melee" or "Ranged" for attack-roll cantrips;
+  // ability-save entries (e.g. "DEX Save") are deliberately not automatic.
+  return /^(melee|ranged)$/i.test(String(attackSave || "").trim());
+}
 function cantripHitText(attackSave, spellStats) {
   const val = String(attackSave || "").trim();
-  const saveMatch = val.match(/^(STR|DEX|CON|INT|WIS|CHA)\b.*Save/i);
+  const saveMatch = val.match(/^(STR|DEX|CON|INT|WIS|CHA)\\b.*Save/i);
   if (saveMatch) return `${saveMatch[1].toUpperCase()} ${spellStats.dcValueStr}`;
-  if (/^(melee|ranged)$/i.test(val)) return formatSigned(spellStats.atkBonus);
-  if (/^\+?\d+$/.test(val)) return val.startsWith("+") ? val : `+${val}`;
+  if (isAttackRollCantrip(val)) return formatSigned(spellStats.atkBonus);
+  if (/^\\+?\\d+$/.test(val)) return val.startsWith("+") ? val : `+${val}`;
   return "";
 }
 
@@ -8659,36 +8664,13 @@ async function resyncInventoryEffects(app, mainFile, overrideItems, opts) {
     }
   }
 
-  // Damage-dealing cantrips - any known cantrip (Spell level 0) whose own
-  // "Damage / Effect" field leads with real dice, whether the character
-  // makes an attack roll for it (Fire Bolt, Eldritch Blast - "Attack /
-  // Save: Melee"/"Ranged") or the target makes a saving throw against it
-  // (Sacred Flame - "Attack / Save: DEX Save") - get their own Actions-tab
-  // row too, generated fresh every render the same way an equipped
-  // weapon's row is, straight from the character's known spells and the
-  // spellcasting-ability math the Spells tab's own Modifier/Spell Attack/
-  // Save DC stat row uses (see computeSpellcastingStats above), so Fire
-  // Bolt, Eldritch Blast, Sacred Flame, etc. all show up in the compact
-  // stats table right alongside equipped weapons. Per the user's own
-  // follow-up (2026-09-23): "it doesnt need to have an Attack roll, if the
-  // cantrip has any kind of damage dealing than it needs to be shown in
-  // actions" - this originally only covered attack-roll cantrips (see the
-  // superseded comment this replaced), which wrongly left Sacred Flame and
-  // every other save-based damage cantrip off the list. The Hit/DC column
-  // shows whichever actually applies - an attack bonus for an attack-roll
-  // cantrip, or "<ABILITY> <DC>" for a save-based one (cantripHitText
-  // below, mirroring SpellsTracker.formatHitDC) - same as the Spells tab's
-  // own Hit/DC column already does for the exact same spells. A purely
-  // utility cantrip ("Attack / Save: None", e.g. Mage Hand) has no leading
-  // dice in its Damage/Effect field at all, so damageRollSplit excludes it
-  // with no separate check needed.
-  // Known limitation: cantrip damage doesn't scale with character level
-  // here (the 5th/11th/17th-level cantrip die increase) - every cantrip
-  // note spells that out as descriptive text in its own Upscale field
-  // ("When you reach level 5, 11 and 17"), not the dice-parseable format
-  // leveled spells use for slot-based upcasting (computeUpcastEffect), so
-  // it isn't computed anywhere on this sheet yet, same as the Spells tab's
-  // own cantrip rows - this row always shows the flat base die.
+  // Attack-roll cantrips - known cantrips (Spell level 0) whose own
+  // "Damage / Effect" field leads with real dice and whose "Attack / Save"
+  // field is Melee or Ranged get an automatic Actions-tab stats row.
+  // Saving-throw damage cantrips (e.g. Sacred Flame) are not added by
+  // default; the player can still opt them into the Actions tab using the
+  // Spells tab's "Display as attack" checkbox. A purely utility cantrip
+  // (e.g. Mage Hand) is excluded because it has no damage dice.
   try {
     const spellStats = computeSpellcastingStats(mainFm, abilitiesFm);
     const spellsFile = await ensureSpellsSubFile(app, mainFile);
@@ -8699,7 +8681,7 @@ async function resyncInventoryEffects(app, mainFile, overrideItems, opts) {
     );
     for (const p of knownCantrips) {
       const dmgSplit = damageRollSplit(substituteSpellMod(String(p.fm["Damage / Effect"] || ""), spellStats.spellAbilityKey ? spellStats.modValueStr : spellsFm.spellcasting_modifier));
-      if (!dmgSplit || excludedCantrips.has(p.file.basename.toLowerCase())) continue; // only damage cantrips, unless the player explicitly hides one
+      if (!dmgSplit || !isAttackRollCantrip(p.fm["Attack / Save"]) || excludedCantrips.has(p.file.basename.toLowerCase())) continue; // attack-roll damage cantrips only, unless hidden
       generatedActions.push({
         name: p.file.basename,
         type: castingTimeToActionType(p.fm["Casting Time"]),
@@ -11665,6 +11647,7 @@ class SpellsTracker extends MarkdownRenderChild {
           // allowing the player to persistently opt an individual cantrip out.
           const autoAttackCantrip =
             Number(spellLevelOf(p.fm, p.file) ?? -1) === 0 &&
+            isAttackRollCantrip(p.fm["Attack / Save"]) &&
             !!damageRollSplit(String(p.fm["Damage / Effect"] || ""));
           const displayLabel = row.createEl("label", { cls: "spell-display-attack" });
           const displayCb = displayLabel.createEl("input", { type: "checkbox" });
