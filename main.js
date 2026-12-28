@@ -6511,7 +6511,7 @@ class HpTracker extends MarkdownRenderChild {
 
       const spellsFile = await this.ensureCompanionFile(
         "Spells",
-        '---\ncssclasses:\n  - dnd-sheet\nspells: []\nspell_slots_used: {}\nspellcasting_modifier: ""\nspell_attack_bonus: ""\nspell_save_dc: ""\n---\n'
+        '---\ncssclasses:\n  - dnd-sheet\nspells: []\ndisplay_as_attack: []\nspell_slots_used: {}\nspellcasting_modifier: ""\nspell_attack_bonus: ""\nspell_save_dc: ""\n---\n'
       );
       await this.app.fileManager.processFrontMatter(spellsFile, (fm) => {
         fm.spell_slots_used = {};
@@ -10589,16 +10589,19 @@ class ActionsTracker extends MarkdownRenderChild {
     // its in bonus action, action doesnt need that, just the actions in
     // combat"). Reuses the same #Spell-note lookup SpellsTracker itself
     // uses (getAllSpellNotes) rather than re-implementing it.
-    const spellsByGroup = { "Bonus Action": [], Reaction: [] };
+    const spellsByGroup = { Action: [], "Bonus Action": [], Reaction: [] };
     try {
       const spellsFile = await ensureSpellsSubFile(this.app, this.mainFile);
       const spellsCache = this.app.metadataCache.getFileCache(spellsFile);
       const spellsFm = (spellsCache && spellsCache.frontmatter) || {};
       const knownPages = resolveKnownSpellNotes(this.app, spellsFm.spells, this.mainFile.path);
+      const displayed = new Set((spellsFm.display_as_attack || []).map((v) => String(v).toLowerCase()));
       for (const p of knownPages) {
+        if (!displayed.has(p.file.basename.toLowerCase())) continue;
         const time = String(p.fm["Casting Time"] || "").trim().replace(/\*$/, "").trim();
         if (/^bonus action$/i.test(time)) spellsByGroup["Bonus Action"].push(p);
-        else if (/^reaction$/i.test(time)) spellsByGroup["Reaction"].push(p);
+        else if (/^reaction$/i.test(time)) spellsByGroup.Reaction.push(p);
+        else if (/^action$/i.test(time)) spellsByGroup.Action.push(p);
       }
       for (const g of Object.keys(spellsByGroup)) {
         spellsByGroup[g].sort((a, b) => a.file.basename.localeCompare(b.file.basename));
@@ -11598,6 +11601,7 @@ class SpellsTracker extends MarkdownRenderChild {
       for (const h of ["Time", "Range", "Hit/DC", "Effect"]) {
         headerStatsWrap.createEl("span", { text: h });
       }
+      header.createEl("span", { text: "Display as attack" });
       header.createEl("span", { text: "" });
       header.createEl("span", { text: "" });
       if (!grouped[lvl].length) {
@@ -11652,6 +11656,20 @@ class SpellsTracker extends MarkdownRenderChild {
           effSplit ? effSplit.rest : ""
         );
         if (!entry.isUpcast) {
+          const displaySet = new Set((spellFm.display_as_attack || []).map((v) => String(v).toLowerCase()));
+          const displayLabel = row.createEl("label", { cls: "spell-display-attack" });
+          const displayCb = displayLabel.createEl("input", { type: "checkbox" });
+          displayCb.checked = displaySet.has(p.file.basename.toLowerCase());
+          displayLabel.createEl("span", { text: "Display as attack" });
+          displayCb.onchange = async () => {
+            await this.app.fileManager.processFrontMatter(this.subFile, (ffm) => {
+              const current = new Set((ffm.display_as_attack || []).map((v) => String(v).toLowerCase()));
+              if (displayCb.checked) current.add(p.file.basename.toLowerCase());
+              else current.delete(p.file.basename.toLowerCase());
+              ffm.display_as_attack = [...current];
+            });
+            refreshLiveActionsTrackers(this.mainFile.path);
+          };
           const rm = row.createEl("button", { cls: "action-btn", text: "\u2715" });
           rm.onclick = async () => {
             let resultFm;
