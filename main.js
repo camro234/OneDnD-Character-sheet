@@ -11660,7 +11660,6 @@ class SpellsTracker extends MarkdownRenderChild {
           const displayLabel = row.createEl("label", { cls: "spell-display-attack" });
           const displayCb = displayLabel.createEl("input", { type: "checkbox" });
           displayCb.checked = displaySet.has(p.file.basename.toLowerCase());
-          displayLabel.createEl("span", { text: "Display as attack" });
           displayCb.onchange = async () => {
             await this.app.fileManager.processFrontMatter(this.subFile, (ffm) => {
               const current = new Set((ffm.display_as_attack || []).map((v) => String(v).toLowerCase()));
