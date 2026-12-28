@@ -4767,6 +4767,46 @@ const DEFAULT_CHARACTER_BODY_LINES = [
 ];
 
 const DEFAULT_CHARACTER_BODY = DEFAULT_CHARACTER_BODY_LINES.join("\n");
+ 
+// Canonical, JavaScript-free Meta Bind tab buttons used to repair existing
+// character notes created by older template versions.
+function repairCharacterSheetTabButtonDefinitions(noteText) {
+  const canonical = new Map();
+  const templateLines = DEFAULT_CHARACTER_BODY_LINES.map((line) => line.replace(/^(\\s*>\\s?)*/, ""));
+  for (let i = 0; i < templateLines.length; i++) {
+    if (!/^\x60{3}meta-bind-button\\s*$/.test(templateLines[i])) continue;
+    let j = i + 1;
+    while (j < templateLines.length && !/^\x60{3}\\s*$/.test(templateLines[j])) j++;
+    const block = templateLines.slice(i + 1, j);
+    const id = (block.map((line) => /^id:\\s*"?([\\w-]+)"?\\s*$/.exec(line)).find(Boolean) || [])[1];
+    if (id && id.startsWith("tab-") && id.endsWith("-btn")) canonical.set(id, block);
+    i = j;
+  }
+
+  const lines = String(noteText || "").replace(/\\r\\n?/g, "\\n").split("\\n");
+  const out = [];
+  let replaced = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const opening = /^((?:[ \\t]*>[ \\t]?)*[ \\t]*)\x60{3}meta-bind-button\\s*$/.exec(lines[i]);
+    if (!opening) { out.push(lines[i]); continue; }
+    let j = i + 1;
+    while (j < lines.length && !/^(?:[ \\t]*>[ \\t]?)*[ \\t]*\x60{3}\\s*$/.test(lines[j])) j++;
+    if (j >= lines.length) { out.push(lines[i]); continue; }
+    const inner = lines.slice(i + 1, j).map((line) => line.replace(/^(?:[ \\t]*>[ \\t]?)*/, ""));
+    const id = (inner.map((line) => /^id:\\s*"?([\\w-]+)"?\\s*$/.exec(line)).find(Boolean) || [])[1];
+    const replacement = id && canonical.get(id);
+    if (!replacement) {
+      out.push(...lines.slice(i, j + 1));
+    } else {
+      const prefix = opening[1];
+      out.push(`${prefix}```meta-bind-button`, ...replacement.map((line) => `${prefix}${line}`), `${prefix}````);
+      if (replacement.join("\\n") !== inner.join("\\n")) replaced++;
+    }
+    i = j;
+  }
+  return { text: out.join("\\n"), replaced };
+}
+
 
 // The standard 5e 2024 saving throws / skills / passive senses, used to
 // seed a brand-new Abilities companion file (and to backfill the editor
@@ -26821,6 +26861,38 @@ module.exports = class Dnd2024CharacterSheetPlugin extends Plugin {
         },
       });
     }
+
+
+    // Repair existing character notes whose landscape Meta Bind tab buttons
+    // still contain inlineJS actions from older generated templates.
+    this.addCommand({
+      id: "repair-landscape-tab-buttons",
+      name: "Repair character sheet landscape tab buttons",
+      callback: async () => {
+        const file = this.app.workspace.getActiveFile();
+        if (!(file instanceof TFile) || file.extension !== "md") {
+          new Notice("Open a character sheet note first.");
+          return;
+        }
+        const cache = this.app.metadataCache.getFileCache(file);
+        const fm = (cache && cache.frontmatter) || {};
+        const classes = Array.isArray(fm.cssclasses)
+          ? fm.cssclasses
+          : typeof fm.cssclasses === "string" ? fm.cssclasses.split(/\\s+/) : [];
+        if (!classes.includes("dnd-sheet") && !fm.data_id) {
+          new Notice("The active note doesn't look like a D&D character sheet.");
+          return;
+        }
+        const original = await this.app.vault.read(file);
+        const result = repairCharacterSheetTabButtonDefinitions(original);
+        if (!result.replaced) {
+          new Notice("No older JavaScript-based tab button definitions found in this note.");
+          return;
+        }
+        await this.app.vault.modify(file, result.text);
+        new Notice(`Repaired ${result.replaced} landscape tab button definition(s). No character data was changed.`);
+      },
+    });
 
     this.addSettingTab(new Dnd2024SettingTab(this.app, this));
     this.updateDataFolderHiddenCss();
