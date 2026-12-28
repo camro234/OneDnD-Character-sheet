@@ -1,0 +1,49 @@
+name: Publish BRAT beta release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (must be newer than the current plugin version)"
+        required: true
+        default: "1.14.1-beta.1"
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Prepare release assets
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid version: $RELEASE_VERSION"
+            exit 1
+          fi
+          mkdir -p release-assets
+          jq --arg version "$RELEASE_VERSION" '.version = $version' manifest.json > release-assets/manifest.json
+          cp main.js styles.css release-assets/
+          echo "Prepared release assets for $RELEASE_VERSION"
+
+      - name: Publish GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          gh release create "$RELEASE_VERSION" \
+            release-assets/manifest.json \
+            release-assets/main.js \
+            release-assets/styles.css \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "$RELEASE_VERSION" \
+            --prerelease \
+            --notes "Beta release for installation and testing with Obsidian BRAT."
