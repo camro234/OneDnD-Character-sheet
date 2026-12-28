@@ -26784,44 +26784,44 @@ module.exports = class Dnd2024CharacterSheetPlugin extends Plugin {
     });
 
     await this.loadSettings();
-    "    // Desktop tab buttons use ordinary Obsidian commands rather than Meta Bind",
-    "    // inlineJS, so users do not need to enable Meta Bind JavaScript evaluation.",
-    "    // Preserve every existing cssclass (including mobile navigation state) and",
-    "    // replace only this sheet's active tab-* class.",
-    "    for (const tab of [\"actions\", \"spells\", \"inventory\", \"features\", \"training\", \"background\", \"notes\", \"creatures\"]) {",
-    "      this.addCommand({",
-    "        id: `show-${tab}-tab`,",
-    "        name: `Show ${tab.charAt(0).toUpperCase() + tab.slice(1)} tab`,",
-    "        callback: async () => {",
-    "          const file = this.app.workspace.getActiveFile();",
-    "          if (!(file instanceof TFile) || file.extension !== \"md\") return;",
-    "          const frontmatter = (this.app.metadataCache.getFileCache(file) || {}).frontmatter;",
-    "          if (!frontmatter) return;",
-    "          const rawClasses = frontmatter.cssclasses;",
-    "          const hasSheetClass = Array.isArray(rawClasses)",
-    "            ? rawClasses.includes(\"dnd-sheet\")",
-    "            : typeof rawClasses === \"string\" && rawClasses.split(/\\s+/).includes(\"dnd-sheet\");",
-    "          if (!hasSheetClass && !frontmatter.data_id) return;",
-    "          await this.app.fileManager.processFrontMatter(file, (fm) => {",
-    "            const current = fm.cssclasses;",
-    "            const classes = new Set(",
-    "              Array.isArray(current)",
-    "                ? current.filter((value) => typeof value === \"string\")",
-    "                : typeof current === \"string\"",
-    "                  ? current.split(/\\s+/).filter(Boolean)",
-    "                  : [\"dnd-sheet\"]",
-    "            );",
-    "            if (frontmatter.data_id) classes.add(\"dnd-sheet\");",
-    "            for (const className of [...classes]) {",
-    "              if (className.startsWith(\"tab-\")) classes.delete(className);",
-    "            }",
-    "            classes.add(`tab-${tab}`);",
-    "            fm.cssclasses = Array.from(classes);",
-    "          });",
-    "        },",
-    "      });",
-    "    }",
-    "",
+    // Desktop tab buttons use ordinary Obsidian commands rather than Meta Bind
+    // inlineJS, so users do not need to enable Meta Bind JavaScript evaluation.
+    // Preserve every existing cssclass (including mobile navigation state) and
+    // replace only this sheet's active tab-* class.
+    for (const tab of ["actions", "spells", "inventory", "features", "training", "background", "notes", "creatures"]) {
+      this.addCommand({
+        id: `show-${tab}-tab`,
+        name: `Show ${tab.charAt(0).toUpperCase() + tab.slice(1)} tab`,
+        callback: async () => {
+          const file = this.app.workspace.getActiveFile();
+          if (!(file instanceof TFile) || file.extension !== "md") return;
+          const frontmatter = (this.app.metadataCache.getFileCache(file) || {}).frontmatter;
+          if (!frontmatter) return;
+          const rawClasses = frontmatter.cssclasses;
+          const hasSheetClass = Array.isArray(rawClasses)
+            ? rawClasses.includes("dnd-sheet")
+            : typeof rawClasses === "string" && rawClasses.split(/\s+/).includes("dnd-sheet");
+          if (!hasSheetClass && !frontmatter.data_id) return;
+          await this.app.fileManager.processFrontMatter(file, (fm) => {
+            const current = fm.cssclasses;
+            const classes = new Set(
+              Array.isArray(current)
+                ? current.filter((value) => typeof value === "string")
+                : typeof current === "string"
+                  ? current.split(/\s+/).filter(Boolean)
+                  : ["dnd-sheet"]
+            );
+            if (frontmatter.data_id) classes.add("dnd-sheet");
+            for (const className of [...classes]) {
+              if (className.startsWith("tab-")) classes.delete(className);
+            }
+            classes.add(`tab-${tab}`);
+            fm.cssclasses = Array.from(classes);
+          });
+        },
+      });
+    }
+
     this.addSettingTab(new Dnd2024SettingTab(this.app, this));
     this.updateDataFolderHiddenCss();
 
