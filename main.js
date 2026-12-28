@@ -8693,12 +8693,13 @@ async function resyncInventoryEffects(app, mainFile, overrideItems, opts) {
     const spellStats = computeSpellcastingStats(mainFm, abilitiesFm);
     const spellsFile = await ensureSpellsSubFile(app, mainFile);
     const spellsFm = (app.metadataCache.getFileCache(spellsFile) || {}).frontmatter || {};
+    const excludedCantrips = new Set((spellsFm.display_as_attack_excluded || []).map((v) => String(v).toLowerCase()));
     const knownCantrips = resolveKnownSpellNotes(app, spellsFm.spells, mainFile.path).filter(
       (p) => Number(spellLevelOf(p.fm, p.file) ?? -1) === 0
     );
     for (const p of knownCantrips) {
       const dmgSplit = damageRollSplit(substituteSpellMod(String(p.fm["Damage / Effect"] || ""), spellStats.spellAbilityKey ? spellStats.modValueStr : spellsFm.spellcasting_modifier));
-      if (!dmgSplit) continue; // no leading dice notation - a damage-less/utility cantrip
+      if (!dmgSplit || excludedCantrips.has(p.file.basename.toLowerCase())) continue; // only damage cantrips, unless the player explicitly hides one
       generatedActions.push({
         name: p.file.basename,
         type: castingTimeToActionType(p.fm["Casting Time"]),
@@ -11656,16 +11657,34 @@ class SpellsTracker extends MarkdownRenderChild {
           effSplit ? effSplit.rest : ""
         );
         if (!entry.isUpcast) {
+          const spellKey = p.file.basename.toLowerCase();
           const displaySet = new Set((spellFm.display_as_attack || []).map((v) => String(v).toLowerCase()));
+          const excludedSet = new Set((spellFm.display_as_attack_excluded || []).map((v) => String(v).toLowerCase()));
+          // Damage-dealing cantrips already appear automatically in the
+          // Actions stats table. Show that default in this checkbox, while
+          // allowing the player to persistently opt an individual cantrip out.
+          const autoAttackCantrip =
+            Number(spellLevelOf(p.fm, p.file) ?? -1) === 0 &&
+            !!damageRollSplit(String(p.fm["Damage / Effect"] || ""));
           const displayLabel = row.createEl("label", { cls: "spell-display-attack" });
           const displayCb = displayLabel.createEl("input", { type: "checkbox" });
-          displayCb.checked = displaySet.has(p.file.basename.toLowerCase());
+          displayCb.checked = displaySet.has(spellKey) || (autoAttackCantrip && !excludedSet.has(spellKey));
           displayCb.onchange = async () => {
             await this.app.fileManager.processFrontMatter(this.subFile, (ffm) => {
               const current = new Set((ffm.display_as_attack || []).map((v) => String(v).toLowerCase()));
-              if (displayCb.checked) current.add(p.file.basename.toLowerCase());
-              else current.delete(p.file.basename.toLowerCase());
+              const excluded = new Set((ffm.display_as_attack_excluded || []).map((v) => String(v).toLowerCase()));
+              if (displayCb.checked) {
+                excluded.delete(spellKey);
+                if (!autoAttackCantrip) current.add(spellKey);
+                else current.delete(spellKey);
+              } else {
+                current.delete(spellKey);
+                if (autoAttackCantrip) excluded.add(spellKey);
+                else excluded.delete(spellKey);
+              }
               ffm.display_as_attack = [...current];
+              if (excluded.size) ffm.display_as_attack_excluded = [...excluded];
+              else delete ffm.display_as_attack_excluded;
             });
             refreshLiveActionsTrackers(this.mainFile.path);
           };
