@@ -13044,8 +13044,23 @@ const DELOAF_LIMITS = {
 };
 
 function base64ToBinaryString(b64) {
+  // Obsidian mobile may not expose either atob or Node's Buffer. Decode
+  // directly so the embedded PDF templates work in the iOS app too.
   if (typeof atob === "function") return atob(b64);
-  return Buffer.from(b64, "base64").toString("binary");
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  const input = String(b64 || "").replace(/[^A-Za-z0-9+/=]/g, "");
+  let output = "";
+  for (let i = 0; i < input.length; i += 4) {
+    const a = alphabet.indexOf(input[i]);
+    const b = alphabet.indexOf(input[i + 1]);
+    const c = input[i + 2] === "=" ? 0 : alphabet.indexOf(input[i + 2]);
+    const d = input[i + 3] === "=" ? 0 : alphabet.indexOf(input[i + 3]);
+    if (a < 0 || b < 0) continue;
+    output += String.fromCharCode((a << 2) | (b >> 4));
+    if (input[i + 2] !== "=" && c >= 0) output += String.fromCharCode(((b & 15) << 4) | (c >> 2));
+    if (input[i + 3] !== "=" && c >= 0 && d >= 0) output += String.fromCharCode(((c & 3) << 6) | d);
+  }
+  return output;
 }
 function binaryStringToBytes(s) {
   const out = new Uint8Array(s.length);
@@ -13366,6 +13381,12 @@ function gatherDeloafData(app, mainFile) {
   } catch (e) {
     console.error("D&D Character Sheet: deloaf PDF spell-attack lookup failed", e);
   }
+
+  // Names already represented in an action list or an ability row.
+  // Used below to avoid adding the same limited-use feature twice.
+  const shown = new Set([...acts.action, ...acts.bonus_action, ...acts.reaction]
+    .map((r) => r.name.toLowerCase())
+    .concat(abilityRows.map((r) => r.name.toLowerCase().replace(/\\s*\\(.*\\)$/, ""))));
 
   // limited-use features not already shown as an action
   const features = [];
