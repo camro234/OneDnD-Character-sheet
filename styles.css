@@ -1466,7 +1466,7 @@
      the remove ("✕") button, and the Cast button. This split is what
      lets the phone-width override below drop the stats wrapper onto its
      own row underneath the name/Cast line, DnD-Beyond-mobile style. */
-  grid-template-columns: 1.6fr minmax(220px, 3fr) 18px 46px;
+  grid-template-columns: 1.6fr minmax(220px, 3fr) 110px 18px 46px;
   align-items: center;
   gap: 6px;
   border-bottom: 1px solid var(--dnd-border);
@@ -1481,6 +1481,18 @@
   grid-template-columns: 46px 85px 65px minmax(0, 1fr);
   align-items: center;
   gap: 6px;
+}
+.dnd-sheet .spell-display-attack {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 0.68em;
+  color: var(--dnd-dim);
+  white-space: nowrap;
+}
+.dnd-sheet .spell-display-attack input {
+  margin: 0;
 }
 .dnd-sheet .spell-cast-btn {
   background: transparent;
