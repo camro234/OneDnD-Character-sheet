@@ -4346,7 +4346,7 @@ function extractFeatProficiencyGrants(description) {
   const languages = /speak|language/i.test(description)
     ? FEAT_SCAN_KNOWN_LANGUAGES.filter((lang) => {
         const escaped = lang.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        return new RegExp(`\\b${escaped}\\b`, "i").test(description);
+        return new RegExp(`\b${escaped}\b`, "i").test(description);
       })
     : [];
   return { armor, weapons, tools, languages };
@@ -8326,9 +8326,9 @@ function computeSpellcastingStats(mainFm, abilitiesFm) {
 // spell notes use instead ("Action"/"Bonus Action"/"Reaction"/"1 Minute").
 function castingTimeToActionType(castingTime) {
   const t = String(castingTime || "").trim().replace(/\*$/, "").trim();
-  if (/^bonus action\\b/i.test(t)) return "Bonus Action";
-  if (/^reaction\\b/i.test(t)) return "Reaction";
-  if (/^action\\b/i.test(t)) return "Action";
+  if (/^bonus action\b/i.test(t)) return "Bonus Action";
+  if (/^reaction\b/i.test(t)) return "Reaction";
+  if (/^action\b/i.test(t)) return "Action";
   return "Other";
 }
 
@@ -12867,7 +12867,7 @@ async function spellLevelFolder(app, libraryFolder, level) {
   await ddbEnsureFolder(app, libraryFolder);
   const root = app.vault.getAbstractFileByPath(libraryFolder);
   if (root && Array.isArray(root.children)) {
-    const want = level === 0 ? /cantrip|trik/i : new RegExp(`(^|\\D)${spellLevelOrdinal(level)}\\b`, "i");
+    const want = level === 0 ? /cantrip|trik/i : new RegExp(`(^|\\D)${spellLevelOrdinal(level)}\b`, "i");
     const match = root.children.find((c) => c instanceof TFolder && want.test(c.name));
     if (match) return match.path;
   }
@@ -25335,7 +25335,7 @@ const ATLAS_CHARACTER_TEMPLATE = {"format": "atlas-statblock-template", "version
 // "plus your spellcasting ability modifier"). Right after a damage die
 // ("3d6 Fire + your spellcasting modifier") the bonus joins the dice
 // ("3d6+5 Fire") so the dice roller rolls it too.
-const SPELL_MOD_PHRASE = "(?:\\+|plus)\\s*(?:your\\s+)?spell\\s*casting\\s+(?:ability\\s+)?mod(?:ifier)?\\b";
+const SPELL_MOD_PHRASE = "(?:\\+|plus)\\s*(?:your\\s+)?spell\\s*casting\\s+(?:ability\\s+)?mod(?:ifier)?\b";
 function substituteSpellMod(text, mod) {
   const m = String(mod == null ? "" : mod).trim();
   const str = String(text == null ? "" : text);
@@ -25490,7 +25490,7 @@ function atlasAttackSentence(a) {
   if (!rawDmg || /healing/i.test(rawDmg)) return "";
   const TYPES = "acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder";
   const typeOf = (t) => {
-    const m = new RegExp(`\\b(${TYPES})\\b`, "i").exec(t || "");
+    const m = new RegExp(`\b(${TYPES})\b`, "i").exec(t || "");
     return m ? m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase() : "";
   };
   const baseType = typeOf(atlasText(a.damage_type));
@@ -30529,7 +30529,7 @@ tags:
     const root = this.app.vault.getAbstractFileByPath(libraryFolder);
     let levelFolder = null;
     if (root && Array.isArray(root.children)) {
-      const want = level === 0 ? /cantrip|trik/i : new RegExp(`(^|\\D)${spellLevelOrdinal(level)}\\b`, "i");
+      const want = level === 0 ? /cantrip|trik/i : new RegExp(`(^|\\D)${spellLevelOrdinal(level)}\b`, "i");
       const match = root.children.find((c) => c instanceof TFolder && want.test(c.name));
       if (match) levelFolder = match.path;
     }
