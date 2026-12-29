@@ -17637,8 +17637,18 @@ class OverviewTracker extends MarkdownRenderChild {
     let templateBytes;
     try {
       templateBytes = new Uint8Array(await this.app.vault.adapter.readBinary(templatePath));
-    } catch (error) {
-      throw new Error(`Missing ${templateName} in plugin folder ${pluginDir}/templates. The installed plugin package does not contain its PDF templates; update/reinstall the plugin from a release that includes the templates.`);
+    } catch (localError) {
+      // BRAT may install the standard plugin files without copying additional
+      // nested assets. Fall back to the matching PDF attached to this exact
+      // GitHub release; the release workflow publishes these assets by name.
+      const version = plugin.manifest.version;
+      const assetUrl = `https://github.com/camro234/OneDnD-Character-sheet/releases/download/${encodeURIComponent(version)}/${templateName}`;
+      try {
+        const response = await requestUrl({ url: assetUrl, method: "GET" });
+        templateBytes = new Uint8Array(response.arrayBuffer);
+      } catch (remoteError) {
+        throw new Error(`Could not load ${templateName}. It is missing from ${pluginDir}/templates and the matching GitHub release (${version}) does not provide a downloadable copy. Update to a release that includes the deloaf PDF assets.`);
+      }
     }
     if (templateBytes.length < 5 || String.fromCharCode(...templateBytes.subarray(0, 5)) !== "%PDF-") {
       throw new Error(`Invalid or missing deloaf PDF template: ${templatePath}`);
