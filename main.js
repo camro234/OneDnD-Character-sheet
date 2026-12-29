@@ -13323,11 +13323,15 @@ function gatherDeloafData(app, mainFile) {
     const ritual = s.Ritual === true || /ritual/i.test(pick("Casting Time"));
     const details = [deloafCastingTime(pick("Casting Time", "casting_time")).replace(/\s*or Ritual$/i, ""), conc ? "Conc." : "", ritual ? "Ritual" : ""].filter(Boolean).join(" · ");
     // A = attack roll/DC; D = healing dice; AD = both; otherwise U.
-    const effectText = [pick("Description", "description"), pick("Damage / Effect", "Damage/Effect"), pick("Healing", "Healing Dice", "Healing / Effect")].join(" ");
-    const attackText = pick("Attack / Save", "Atk/Save");
+    const effectText = [pick("Description", "description"), pick("Damage / Effect", "Damage/Effect")].join(" ");
+    const attackText = pick("Attack / Save", "Atk/Save", "Save DC", "DC");
+    // A spell is an attack category whenever its mechanics specify an
+    // attack roll or a saving throw DC. Do not infer this from prose alone.
     const isAttack = !!attackText && !/^(?:none|—|–|-|n\\/a)$/i.test(attackText.trim());
-    const healingText = effectText;
-    const isHealing = /(?:heal(?:s|ing)?|restore(?:s|d)?(?:\\s+\\w+){0,4}|regain(?:s|ed)?(?:\\s+\\w+){0,4})[\\s\\S]{0,100}\\b\\d+d\\d+\\b|\\b\\d+d\\d+\\b[\\s\\S]{0,100}(?:heal(?:s|ing)?|restore|regain)/i.test(healingText);
+    // Healing classification requires an actual dice expression in a
+    // healing/restore/regain context, not merely defensive/buff wording.
+    const healingText = [pick("Healing", "Healing Dice", "Healing / Effect"), effectText].join(" ");
+    const isHealing = /(?:heal(?:s|ing)?|restore(?:s|d)?|regain(?:s|ed)?)[^\\n]{0,120}\\b\\d+d\\d+\\b|\\b\\d+d\\d+\\b[^\\n]{0,120}(?:heal(?:s|ing)?|restore|regain)/i.test(healingText);
     const category = isAttack && isHealing ? "AD" : isAttack ? "A" : isHealing ? "D" : "U";
     const hit = atlasHitDC(s["Attack / Save"], spellStats);
     spellRows.push({
@@ -13376,12 +13380,12 @@ function gatherDeloafData(app, mainFile) {
     console.error("D&D Character Sheet: Deloaf action spell lookup failed", e);
   }
   const actionCategory = (raw, spellFm) => {
-    const desc = [raw && raw.description, raw && raw.effect, spellFm && spellFm.Description, spellFm && spellFm.description, spellFm && spellFm["Damage / Effect"], spellFm && spellFm["Damage/Effect"], spellFm && spellFm.Healing, spellFm && spellFm["Healing Dice"]].filter(Boolean).join(" ");
-    const attackText = spellFm ? String(spellFm["Attack / Save"] || spellFm["Atk/Save"] || "").trim() : "";
+    const desc = [raw && raw.description, raw && raw.effect, spellFm && spellFm.Description, spellFm && spellFm.description, spellFm && spellFm["Damage / Effect"], spellFm && spellFm["Damage/Effect"], spellFm && spellFm.Healing, spellFm && spellFm["Healing Dice"], spellFm && spellFm["Healing / Effect"]].filter(Boolean).join(" ");
+    const attackText = spellFm ? String(spellFm["Attack / Save"] || spellFm["Atk/Save"] || spellFm["Save DC"] || spellFm.DC || "").trim() : "";
     const attack = spellFm
       ? !!attackText && !/^(?:none|—|–|-|n\\/a)$/i.test(attackText)
-      : !!(raw && (String(raw.hit || "").trim() || String(raw.save_dc || "").trim())) || /\\b(attack roll|saving throw|save dc|spell attack)\\b/i.test(desc);
-    const healing = /(?:heal(?:s|ing)?|restore(?:s|d)?(?:\\s+\\w+){0,4}|regain(?:s|ed)?(?:\\s+\\w+){0,4})[\\s\\S]{0,100}\\b\\d+d\\d+\\b|\\b\\d+d\\d+\\b[\\s\\S]{0,100}(?:heal(?:s|ing)?|restore|regain)/i.test(desc);
+      : !!(raw && (String(raw.hit || "").trim() || String(raw.save_dc || "").trim()));
+    const healing = /(?:heal(?:s|ing)?|restore(?:s|d)?|regain(?:s|ed)?)[^\\n]{0,120}\\b\\d+d\\d+\\b|\\b\\d+d\\d+\\b[^\\n]{0,120}(?:heal(?:s|ing)?|restore|regain)/i.test(desc);
     if (attack && healing) return "AD";
     if (attack) return "A";
     if (healing) return "D";
