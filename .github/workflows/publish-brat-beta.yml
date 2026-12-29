@@ -74,7 +74,23 @@ jobs:
           git add manifest.json versions.json
           if ! git diff --cached --quiet; then
             git commit -m "Prepare beta release ${{ steps.version.outputs.version }}"
-            git push
+            # Another workflow or user commit may have advanced main after checkout.
+            # Rebase the version bump onto the latest main before pushing.
+            for attempt in 1 2 3; do
+              git fetch origin main
+              if ! git rebase origin/main; then
+                git rebase --abort || true
+                echo "Could not rebase the version bump onto origin/main."
+                exit 1
+              fi
+              if git push origin HEAD:main; then
+                exit 0
+              fi
+              echo "Push attempt $attempt was rejected; refreshing main and retrying."
+              sleep 2
+            done
+            echo "Unable to push version bump after 3 attempts."
+            exit 1
           fi
 
       - name: Prepare release assets
@@ -102,6 +118,7 @@ jobs:
             release-assets/styles.css \
             release-assets/templates/deloaf-standard.pdf \
             release-assets/templates/deloaf-extended.pdf \
+            release-assets/onednd-character-sheet-${{ steps.version.outputs.version }}.zip \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "$RELEASE_VERSION" \
