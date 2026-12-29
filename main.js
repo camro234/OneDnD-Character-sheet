@@ -13267,18 +13267,16 @@ function deloafUses(entry) {
   return max > 0 ? `${max}/${deloafRestShort(entry.rest)}` : "";
 }
 // One shared classifier for spell-list and action-list entries.
-function classifyDeloafEffect({ attackText = "", effectText = "", description = "", healingText = "" } = {}) {
+// A = attack roll or saving-throw DC; D = a healing dice roll;
+// AD = both; U = neither. Damage/effect prose alone is not an attack.
+function classifyDeloafEffect({ attackText = "", description = "", healingText = "" } = {}) {
   const attackValue = String(attackText || "").trim();
-  const hasAttackRollOrDc = !!attackValue && !/^(?:none|—|–|-|n\/a)$/i.test(attackValue);
-  const effect = String(effectText || "");
+  const hasAttack = !!attackValue && !/^(?:none|—|–|-|n\/a)$/i.test(attackValue);
+  const healing = String(healingText || "");
   const desc = String(description || "");
-  const combined = [effect, desc, healingText].join(" ");
-  const defensive = /\b(?:ward(?:s|ed|ing)?|buff(?:s|ed)?|temporary hit points?|temp(?:orary)? hp|heal(?:s|ing)?|restor(?:e|es|ed|ation)|regain(?:s|ed)? hit points?)\b/i.test(combined);
-  const healingDice = /(?:heal(?:s|ing)?|restore(?:s|d)?|regain(?:s|ed)?)[^\n]{0,120}\b\d+d\d+\b|\b\d+d\d+\b[^\n]{0,120}(?:heal(?:s|ing)?|restore|regain)/i.test(String(healingText || "") + " " + desc);
-  const hasDefence = defensive || healingDice;
-  const hasNonDefensiveEffect = !!effect.trim() && !/\b(?:utility|ward(?:s|ed|ing)?|buff(?:s|ed)?)\b/i.test(effect) && !defensive;
-  const hasAttack = hasAttackRollOrDc || hasNonDefensiveEffect;
-  return hasAttack && hasDefence ? "AD" : hasAttack ? "A" : hasDefence ? "D" : "U";
+  const hasHealingDice = /\b\d+d\d+\b/i.test(healing) ||
+    /(?:heal(?:s|ing)?|restore(?:s|d)?|regain(?:s|ed)?)[^\n]{0,120}\b\d+d\d+\b|\b\d+d\d+\b[^\n]{0,120}(?:heal(?:s|ing)?|restore|regain)/i.test(desc);
+  return hasAttack && hasHealingDice ? "AD" : hasAttack ? "A" : hasHealingDice ? "D" : "U";
 }
 
 function deloafCastingTime(t) {
@@ -13341,7 +13339,7 @@ function gatherDeloafData(app, mainFile) {
     const descriptionText = pick("Description", "description");
     const attackText = pick("Attack / Save", "Atk/Save", "Save DC", "DC");
     const healingText = pick("Healing", "Healing Dice", "Healing / Effect");
-    const category = classifyDeloafEffect({ attackText, effectText, description: descriptionText, healingText });
+    const category = classifyDeloafEffect({ attackText, description: descriptionText, healingText });
     const hit = atlasHitDC(s["Attack / Save"], spellStats);
     spellRows.push({
       sortLevel: lvl,
@@ -13390,8 +13388,7 @@ function gatherDeloafData(app, mainFile) {
   }
   const actionCategory = (raw, spellFm) => classifyDeloafEffect({
     attackText: spellFm ? (spellFm["Attack / Save"] || spellFm["Atk/Save"] || spellFm["Save DC"] || spellFm.DC || "") : (raw && (raw.hit || raw.save_dc || "")),
-    effectText: spellFm ? (spellFm["Damage / Effect"] || spellFm["Damage/Effect"] || "") : (raw && (raw.damage || raw.damage_type || raw.effect || "")),
-    description: [raw && raw.description, raw && raw.effect, spellFm && spellFm.Description, spellFm && spellFm.description].filter(Boolean).join(" "),
+    description: [raw && raw.description, spellFm && spellFm.Description, spellFm && spellFm.description].filter(Boolean).join(" "),
     healingText: spellFm ? [spellFm.Healing, spellFm["Healing Dice"], spellFm["Healing / Effect"]].filter(Boolean).join(" ") : (raw && raw.healing || ""),
   });
   const actionCategoryOrder = { A: 0, AD: 1, D: 2, U: 3 };
@@ -13400,7 +13397,7 @@ function gatherDeloafData(app, mainFile) {
     let previous;
     do {
       previous = clean;
-      clean = clean.replace(/^Sp(?:\\d+|C)\\s*/i, "").replace(/^(?:AD|A|D|U):\\s*/i, "").trim();
+      clean = clean.replace(/^Sp(?:\d+|C)\s*:?\s*/i, "").replace(/^(?:AD|A|D|U):\s*/i, "").trim();
     } while (clean !== previous);
     return clean;
   };
