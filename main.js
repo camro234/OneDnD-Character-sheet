@@ -13135,8 +13135,8 @@ function fillDeloafTemplate(template, values, shadedFields = []) {
   for (const name of shadedFields || []) {
     const o = byName.get(name);
     if (!o) continue;
-    if (/\\/MK\\s*<<([^>]*)>>/.test(o.text)) {
-      o.text = o.text.replace(/\\/MK\\s*<<([^>]*)>>/, (_all, inner) => `/MK << /BG [0.84 0.84 0.84] ${inner.trim()} >>`);
+    if (/\/MK\s*<<([^>]*)>>/.test(o.text)) {
+      o.text = o.text.replace(/\/MK\s*<<([^>]*)>>/, (_all, inner) => `/MK << /BG [0.84 0.84 0.84] ${inner.trim()} >>`);
     } else {
       o.text = o.text.replace("<<", "<< /MK << /BG [0.84 0.84 0.84] >>");
     }
@@ -17669,14 +17669,21 @@ class OverviewTracker extends MarkdownRenderChild {
       throw new Error(`Invalid local deloaf PDF template: ${templateName}`);
     }
     const template = pdfBytesToBinaryString(templateBytes);
+    let maxAvailableSlotLevel = 0;
+    try {
+      const slotInfo = computeSpellSlotsForExport(d.fm, d.abFm, d.spellsFm || {});
+      maxAvailableSlotLevel = maxSlotLevelOf(slotInfo);
+    } catch (e) {
+      // A character without spell slots has no relevant leveled slot trackers.
+    }
     const shadedFields = [];
-  for (let spellLevel = maxAvailableSlotLevel + 1; spellLevel <= 9; spellLevel++) {
-    shadedFields.push(`slots_${spellLevel}_total`);
-    const trackerCount = PDF_DELOAF_SLOT_TRACKER_COUNTS[spellLevel] || 0;
-    for (let i = 1; i <= trackerCount; i++) shadedFields.push(`slots_${spellLevel}_expended_${i}`);
-  }
-  for (let die = level + 1; die <= 20; die++) shadedFields.push(`hit_dice_used_${die}`);
-  const pdfBytes = fillDeloafTemplate(template, buildDeloafFieldValues(d, extended), shadedFields);
+    for (let spellLevel = maxAvailableSlotLevel + 1; spellLevel <= 9; spellLevel++) {
+      shadedFields.push(`slots_${spellLevel}_total`);
+      const trackerCount = PDF_DELOAF_SLOT_TRACKER_COUNTS[spellLevel] || 0;
+      for (let i = 1; i <= trackerCount; i++) shadedFields.push(`slots_${spellLevel}_expended_${i}`);
+    }
+    for (let die = d.level + 1; die <= 20; die++) shadedFields.push(`hit_dice_used_${die}`);
+    const pdfBytes = fillDeloafTemplate(template, buildDeloafFieldValues(d, extended), shadedFields);
     return { pdfBytes, characterName, fileSuffix: " (deloaf)", label: `deloaf character sheet${extended ? " (extended, 3 pages)" : ""}`, extended };
   }
 
