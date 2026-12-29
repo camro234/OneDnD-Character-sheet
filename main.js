@@ -13322,17 +13322,13 @@ function gatherDeloafData(app, mainFile) {
     const conc = s.Concentration === true || /concentration/i.test(pick("Duration"));
     const ritual = s.Ritual === true || /ritual/i.test(pick("Casting Time"));
     const details = [deloafCastingTime(pick("Casting Time", "casting_time")).replace(/\s*or Ritual$/i, ""), conc ? "Conc." : "", ritual ? "Ritual" : ""].filter(Boolean).join(" · ");
-    // Spell-list classification: A = attack, AD = attack + healing,
-    // D = healing/defence/buff, U = utility. Keep this inside each spell
-    // level; it does not change Action / Bonus Action / Reaction grouping.
-    const effectText = [pick("Description", "description"), pick("Damage / Effect", "Damage/Effect")].join(" ").toLowerCase();
-    const attackText = pick("Attack / Save");
-    const isAttack = (!!attackText && !/^none$/i.test(attackText)) ||
-      /\b(deal[s]? damage|damage roll|attack roll|make an attack)\b/.test(effectText) ||
-      /^\s*\d+d\d+/i.test(pick("Damage / Effect", "Damage/Effect"));
-    const isHealing = /\b(heal(?:s|ing)?|restore[s]? hit points|regain[s]? hit points|hit points? restored)\b/.test(effectText);
-    const isDefence = /\b(shield|protect(?:s|ed|ion)?|defen[cs]e|temporary hit points|resistance|resistant|armor class|armour class|ac bonus|advantage|buff|ward)\b/.test(effectText);
-    const category = isAttack && isHealing ? "AD" : isAttack ? "A" : isHealing || isDefence ? "D" : "U";
+    // A = attack roll/DC; D = healing dice; AD = both; otherwise U.
+    const effectText = [pick("Description", "description"), pick("Damage / Effect", "Damage/Effect"), pick("Healing", "Healing Dice", "Healing / Effect")].join(" ");
+    const attackText = pick("Attack / Save", "Atk/Save");
+    const isAttack = !!attackText && !/^(?:none|—|–|-|n\\/a)$/i.test(attackText.trim());
+    const healingText = effectText;
+    const isHealing = /(?:heal(?:s|ing)?|restore(?:s|d)?(?:\\s+\\w+){0,4}|regain(?:s|ed)?(?:\\s+\\w+){0,4})[\\s\\S]{0,100}\\b\\d+d\\d+\\b|\\b\\d+d\\d+\\b[\\s\\S]{0,100}(?:heal(?:s|ing)?|restore|regain)/i.test(healingText);
+    const category = isAttack && isHealing ? "AD" : isAttack ? "A" : isHealing ? "D" : "U";
     const hit = atlasHitDC(s["Attack / Save"], spellStats);
     spellRows.push({
       sortLevel: lvl,
@@ -13380,13 +13376,15 @@ function gatherDeloafData(app, mainFile) {
     console.error("D&D Character Sheet: Deloaf action spell lookup failed", e);
   }
   const actionCategory = (raw, spellFm) => {
-    const desc = [raw && raw.description, raw && raw.effect, spellFm && spellFm.Description, spellFm && spellFm.description, spellFm && spellFm["Damage / Effect"], spellFm && spellFm["Damage/Effect"]].filter(Boolean).join(" ").toLowerCase();
-    const attack = !!(raw && (String(raw.hit || "").trim() || String(raw.save_dc || "").trim() || (String(raw.damage || "").trim() && String(raw.damage || "").trim() !== "0"))) || /\b(attack|attacks|deal[s]? damage|damage roll|make an attack|spell attack)\b/.test(desc);
-    const healing = /\b(heal(?:s|ing)?|restore[s]? hit points|regain[s]? hit points|hit points? restored)\b/.test(desc);
-    const defence = /\b(shield|protect(?:s|ed|ion)?|defen[cs]e|temporary hit points|resistance|resistant|armor class|armour class|ac bonus|advantage|buff|ward)\b/.test(desc);
+    const desc = [raw && raw.description, raw && raw.effect, spellFm && spellFm.Description, spellFm && spellFm.description, spellFm && spellFm["Damage / Effect"], spellFm && spellFm["Damage/Effect"], spellFm && spellFm.Healing, spellFm && spellFm["Healing Dice"]].filter(Boolean).join(" ");
+    const attackText = spellFm ? String(spellFm["Attack / Save"] || spellFm["Atk/Save"] || "").trim() : "";
+    const attack = spellFm
+      ? !!attackText && !/^(?:none|—|–|-|n\\/a)$/i.test(attackText)
+      : !!(raw && (String(raw.hit || "").trim() || String(raw.save_dc || "").trim())) || /\\b(attack roll|saving throw|save dc|spell attack)\\b/i.test(desc);
+    const healing = /(?:heal(?:s|ing)?|restore(?:s|d)?(?:\\s+\\w+){0,4}|regain(?:s|ed)?(?:\\s+\\w+){0,4})[\\s\\S]{0,100}\\b\\d+d\\d+\\b|\\b\\d+d\\d+\\b[\\s\\S]{0,100}(?:heal(?:s|ing)?|restore|regain)/i.test(desc);
     if (attack && healing) return "AD";
     if (attack) return "A";
-    if (healing || defence) return "D";
+    if (healing) return "D";
     return "U";
   };
   const actionCategoryOrder = { A: 0, AD: 1, D: 2, U: 3 };
