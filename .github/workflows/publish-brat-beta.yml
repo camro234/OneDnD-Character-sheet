@@ -94,7 +94,7 @@ jobs:
             exit 1
           fi
 
-      - name: Prepare release assets
+      - name: Prepare the three BRAT release files
         run: |
           set -euo pipefail
           test -s main.js
@@ -102,24 +102,41 @@ jobs:
           test -s templates/deloaf-standard.pdf
           test -s templates/deloaf-extended.pdf
           mkdir -p release-assets
-          cp manifest.json main.js styles.css templates/deloaf-standard.pdf templates/deloaf-extended.pdf release-assets/
-          # BRAT only installs main.js, manifest.json and styles.css. Embed the
-          # PDF bytes in the release main.js so Deloaf export works offline.
+          cp manifest.json main.js styles.css release-assets/
+
+          # BRAT installs only these three files. Embed the source PDFs in the
+          # release copy of main.js so exports remain entirely local/offline.
           node <<'NODE'
           const fs = require('fs');
           const standard = fs.readFileSync('templates/deloaf-standard.pdf').toString('base64');
           const extended = fs.readFileSync('templates/deloaf-extended.pdf').toString('base64');
-          fs.appendFileSync('release-assets/main.js',
-            '\\n// Locally embedded Deloaf PDF templates for standard Obsidian/BRAT installs.\\n' +
-            'const DELOAF_PDF_TEMPLATES = ' + JSON.stringify({
-              'deloaf-standard.pdf': '__STANDARD__',
-              'deloaf-extended.pdf': '__EXTENDED__'
-            }).replace('"__STANDARD__"', 'JSON.stringify(standard)').replace('"__EXTENDED__"', 'JSON.stringify(extended)') +
-            ';\\n');
+          const templates = {
+            'deloaf-standard.pdf': standard,
+            'deloaf-extended.pdf': extended
+          };
+          const mainPath = 'release-assets/main.js';
+          fs.appendFileSync(
+            mainPath,
+            '\n// Locally embedded Deloaf PDF templates.\n' +
+            'const DELOAF_PDF_TEMPLATES = ' + JSON.stringify(templates) + ';\n'
+          );
+
+          // Validate the exact main.js BRAT will download.
+          const builtMain = fs.readFileSync(mainPath, 'utf8');
+          if (!builtMain.includes('const DELOAF_PDF_TEMPLATES =')) {
+            throw new Error('Deloaf templates were not embedded in release main.js');
+          }
+          for (const [name, encoded] of Object.entries(templates)) {
+            const pdf = Buffer.from(encoded, 'base64');
+            if (pdf.subarray(0, 5).toString('ascii') !== '%PDF-') {
+              throw new Error(`Embedded template is not a valid PDF: ${name}`);
+            }
+          }
           NODE
-          cd release-assets
-          zip "onednd-character-sheet-${{ steps.version.outputs.version }}.zip" manifest.json main.js styles.css deloaf-standard.pdf deloaf-extended.pdf
-          cd ..
+
+          node --check release-assets/main.js
+          test "$(find release-assets -maxdepth 1 -type f | wc -l)" -eq 3
+          echo "Release contains only manifest.json, main.js (with both embedded PDFs), and styles.css."
 
       - name: Publish GitHub prerelease
         env:
@@ -130,9 +147,6 @@ jobs:
             release-assets/manifest.json \
             release-assets/main.js \
             release-assets/styles.css \
-            release-assets/deloaf-standard.pdf \
-            release-assets/deloaf-extended.pdf \
-            release-assets/onednd-character-sheet-${{ steps.version.outputs.version }}.zip \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "$RELEASE_VERSION" \
