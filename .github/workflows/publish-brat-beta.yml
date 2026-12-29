@@ -1,16 +1,25 @@
 name: Publish BRAT beta release
 
 on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "manifest.json"
+      - "versions.json"
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version (must be newer than the current plugin version)"
-        required: true
-        default: "1.14.1-beta.1"
+        description: "Optional release version. Leave blank to increment the current beta number automatically."
+        required: false
+        default: ""
         type: string
 
 permissions:
   contents: write
+
+concurrency:
+  group: publish-brat-beta
+  cancel-in-progress: false
 
 jobs:
   publish:
@@ -18,27 +27,70 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Prepare release assets
+      - name: Determine next beta version and update version history
+        id: version
         env:
-          RELEASE_VERSION: ${{ inputs.version }}
+          REQUESTED_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          if [[ ! "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "Invalid version: $RELEASE_VERSION"
+          CURRENT=$(node -p "require('./manifest.json').version")
+          if [[ -n "$REQUESTED_VERSION" ]]; then
+            NEXT="$REQUESTED_VERSION"
+          elif [[ "$CURRENT" =~ ^([0-9]+\.[0-9]+\.[0-9]+)-beta\.([0-9]+)$ ]]; then
+            NEXT="${BASH_REMATCH[1]}-beta.$((BASH_REMATCH[2] + 1))"
+          else
+            echo "Cannot auto-increment non-beta version: $CURRENT"
             exit 1
           fi
-          mkdir -p release-assets
-          jq --arg version "$RELEASE_VERSION" '.version = $version' manifest.json > release-assets/manifest.json
-          cp main.js styles.css release-assets/
+          if [[ ! "$NEXT" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$ ]]; then
+            echo "Invalid beta version: $NEXT"
+            exit 1
+          fi
+          if gh release view "$NEXT" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $NEXT already exists."
+            exit 1
+          fi
+          node - "$NEXT" <<'NODE'
+          const fs = require('fs');
+          const next = process.argv[2];
+          const manifest = JSON.parse(fs.readFileSync('manifest.json', 'utf8'));
+          const versions = JSON.parse(fs.readFileSync('versions.json', 'utf8'));
+          manifest.version = next;
+          versions[next] = manifest.minAppVersion;
+          fs.writeFileSync('manifest.json', JSON.stringify(manifest, null, 2) + '\n');
+          fs.writeFileSync('versions.json', JSON.stringify(versions, null, 4) + '\n');
+          NODE
+          echo "version=$NEXT" >> "$GITHUB_OUTPUT"
+          echo "Publishing $NEXT (previous manifest version: $CURRENT)"
+
+      - name: Commit version bump
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json versions.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Prepare beta release ${{ steps.version.outputs.version }}"
+            git push
+          fi
+
+      - name: Prepare release assets
+        run: |
+          set -euo pipefail
+          test -s main.js
+          test -s styles.css
+          test -s templates/deloaf-standard.pdf
+          test -s templates/deloaf-extended.pdf
           mkdir -p release-assets/templates
+          cp manifest.json main.js styles.css release-assets/
           cp templates/deloaf-standard.pdf templates/deloaf-extended.pdf release-assets/templates/
-          echo "Prepared release assets for $RELEASE_VERSION"
 
       - name: Publish GitHub prerelease
         env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
         run: |
           gh release create "$RELEASE_VERSION" \
             release-assets/manifest.json \
