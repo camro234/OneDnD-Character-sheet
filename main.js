@@ -17628,7 +17628,7 @@ class OverviewTracker extends MarkdownRenderChild {
     // This view is not the Plugin instance, so this.manifest is not available here.
     const configDir = this.app.vault.configDir || ".obsidian";
     const pluginDir = `${configDir}/plugins/onednd-character-sheet`;
-    const templatePath = `${pluginDir}/${extended ? "deloaf-extended.pdf" : "deloaf-standard.pdf"}`;
+    const templatePath = `${pluginDir}/templates/${extended ? "deloaf-extended.pdf" : "deloaf-standard.pdf"}`;
     const templateBytes = new Uint8Array(await this.app.vault.adapter.readBinary(templatePath));
     if (templateBytes.length < 5 || String.fromCharCode(...templateBytes.subarray(0, 5)) !== "%PDF-") {
       throw new Error(`Invalid or missing deloaf PDF template: ${templatePath}`);
