@@ -17669,20 +17669,29 @@ class OverviewTracker extends MarkdownRenderChild {
       throw new Error(`Invalid local deloaf PDF template: ${templateName}`);
     }
     const template = pdfBytesToBinaryString(templateBytes);
-    let maxAvailableSlotLevel = 0;
+    let slotInfo = { byLevel: {} };
     try {
-      const slotInfo = computeSpellSlotsForExport(d.fm, d.abFm, d.spellsFm || {});
-      maxAvailableSlotLevel = maxSlotLevelOf(slotInfo);
+      slotInfo = computeSpellSlotsForExport(d.fm, d.abFm, d.spellsFm || {});
     } catch (e) {
-      // A character without spell slots has no relevant leveled slot trackers.
+      // A character without spell slots has no available leveled slot trackers.
     }
     const shadedFields = [];
-    for (let spellLevel = maxAvailableSlotLevel + 1; spellLevel <= 9; spellLevel++) {
-      shadedFields.push(`slots_${spellLevel}_total`);
+    // Shade both unavailable spell levels and excess tracker boxes within
+    // available levels. The PDF has a fixed number of boxes per level, but
+    // a character may have fewer slots than that (e.g. two 1st-level slots).
+    for (let spellLevel = 1; spellLevel <= 9; spellLevel++) {
+      const available = Math.max(0, Number(slotInfo.byLevel?.[spellLevel]?.total) || 0);
       const trackerCount = PDF_DELOAF_SLOT_TRACKER_COUNTS[spellLevel] || 0;
-      for (let i = 1; i <= trackerCount; i++) shadedFields.push(`slots_${spellLevel}_expended_${i}`);
+      if (available === 0) shadedFields.push(`slots_${spellLevel}_total`);
+      for (let i = available + 1; i <= trackerCount; i++) {
+        shadedFields.push(`slots_${spellLevel}_expended_${i}`);
+      }
     }
-    for (let die = d.level + 1; die <= 20; die++) shadedFields.push(`hit_dice_used_${die}`);
+    // A character has one Hit Die per character level. Shade every tracker
+    // beyond that count, not merely the die sizes they cannot use.
+    for (let die = Math.max(0, Number(d.level) || 0) + 1; die <= 20; die++) {
+      shadedFields.push(`hit_dice_used_${die}`);
+    }
     const pdfBytes = fillDeloafTemplate(template, buildDeloafFieldValues(d, extended), shadedFields);
     return { pdfBytes, characterName, fileSuffix: " (deloaf)", label: `deloaf character sheet${extended ? " (extended, 3 pages)" : ""}`, extended };
   }
