@@ -13114,7 +13114,7 @@ function wrapHelvetica(text, width, size) {
 
 // Fills a deloaf template: values = { fieldName: string | true }. Returns the
 // finished PDF bytes (Uint8Array).
-function fillDeloafTemplate(template, values) {
+function fillDeloafTemplate(template, values, shadedFields = []) {
   const xrefIdx = template.lastIndexOf("\nxref\n");
   if (xrefIdx === -1) throw new Error("PDF template is missing its xref table.");
   const head = template.slice(0, template.indexOf("\n", template.indexOf("%PDF")) + 1);
@@ -13130,6 +13130,16 @@ function fillDeloafTemplate(template, values) {
   for (const o of objs) {
     const t = /\/T \(([^)]*)\)/.exec(o.text);
     if (t && /\/FT \/(Tx|Btn)/.test(o.text)) byName.set(t[1], o);
+  }
+  // Grey out unavailable slot trackers and hit-die checkboxes in the PDF itself.
+  for (const name of shadedFields || []) {
+    const o = byName.get(name);
+    if (!o) continue;
+    if (/\\/MK\\s*<<([^>]*)>>/.test(o.text)) {
+      o.text = o.text.replace(/\\/MK\\s*<<([^>]*)>>/, (_all, inner) => `/MK << /BG [0.84 0.84 0.84] ${inner.trim()} >>`);
+    } else {
+      o.text = o.text.replace("<<", "<< /MK << /BG [0.84 0.84 0.84] >>");
+    }
   }
   let nextNum = Math.max(0, ...objs.map((o) => o.num)) + 1;
   const added = [];
@@ -13201,6 +13211,8 @@ function fillDeloafTemplate(template, values) {
   const trailer = `trailer\n<< /Size ${maxObj + 1} /Root ${root} 0 R >>\nstartxref\n${body.length}\n%%EOF\n`;
   return binaryStringToBytes(body + xref + trailer);
 }
+
+const PDF_DELOAF_SLOT_TRACKER_COUNTS = { 1: 4, 2: 3, 3: 3, 4: 3, 5: 3, 6: 2, 7: 2, 8: 1, 9: 1 };
 
 // ---- the character's data -> deloaf field values ----
 function deloafSigned(v) {
@@ -13342,8 +13354,9 @@ function gatherDeloafData(app, mainFile) {
         spellStats.spellAbilityKey ? spellStats.modValueStr : spellsFm.spellcasting_modifier
       ));
       const hit = atlasHitDC(p.fm["Attack / Save"], spellStats);
+      const spellLevel = Math.max(0, Math.min(9, Number(spellLevelOf(p.fm, p.file)) || 0));
       list.push({
-        name: p.file.basename,
+        name: spellLevel > 0 ? `Sp${spellLevel}: ${p.file.basename}` : p.file.basename,
         range: shortRangeText(p.fm["Range / Area"] || p.fm.Range || ""),
         atk: hit === "–" ? "" : hit,
         damage: effect ? [effect.formula, effect.rest].filter(Boolean).join(" ") : rawEffect,
@@ -13503,11 +13516,13 @@ function buildDeloafFieldValues(d, extended) {
     set("spell_save_dc", d.spellStats.dcValueStr);
     set("spell_attack_bonus", d.spellStats.atkValueStr);
   }
+  let maxAvailableSlotLevel = 0;
   try {
     const slotInfo = computeSpellSlotsForExport(fm, abFm, companionFmForExport(d));
+    maxAvailableSlotLevel = maxSlotLevelOf(slotInfo);
     for (const [lvl, s] of Object.entries(slotInfo.byLevel || {})) if (Number(lvl) > 0 && s && s.total) set(`slots_${lvl}_total`, s.total);
   } catch (e) {
-    // no slots
+    // no slots; all leveled slot trackers will be shaded below
   }
   // physicality
   const strScore = Number(abFm.str_score) || 10;
@@ -17654,7 +17669,14 @@ class OverviewTracker extends MarkdownRenderChild {
       throw new Error(`Invalid local deloaf PDF template: ${templateName}`);
     }
     const template = pdfBytesToBinaryString(templateBytes);
-    const pdfBytes = fillDeloafTemplate(template, buildDeloafFieldValues(d, extended));
+    const shadedFields = [];
+  for (let spellLevel = maxAvailableSlotLevel + 1; spellLevel <= 9; spellLevel++) {
+    shadedFields.push(`slots_${spellLevel}_total`);
+    const trackerCount = PDF_DELOAF_SLOT_TRACKER_COUNTS[spellLevel] || 0;
+    for (let i = 1; i <= trackerCount; i++) shadedFields.push(`slots_${spellLevel}_expended_${i}`);
+  }
+  for (let die = level + 1; die <= 20; die++) shadedFields.push(`hit_dice_used_${die}`);
+  const pdfBytes = fillDeloafTemplate(template, buildDeloafFieldValues(d, extended), shadedFields);
     return { pdfBytes, characterName, fileSuffix: " (deloaf)", label: `deloaf character sheet${extended ? " (extended, 3 pages)" : ""}`, extended };
   }
 
