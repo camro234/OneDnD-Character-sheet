@@ -13362,7 +13362,7 @@ function gatherDeloafData(app, mainFile) {
           ...last,
           sortLevel: u.level,
           level: String(u.level),
-          name: [`${sf.basename} (upcast)`, details, u.effect && u.effect !== "\u2013" ? u.effect : ""].filter(Boolean).join(" · "),
+          name: [`${last.category}: ${sf.basename} (upcast)`, details, u.effect && u.effect !== "\u2013" ? u.effect : ""].filter(Boolean).join(" · "),
         });
       }
     }
