@@ -13331,7 +13331,7 @@ function gatherDeloafData(app, mainFile) {
     // Healing classification requires an actual dice expression in a
     // healing/restore/regain context, not merely defensive/buff wording.
     const healingText = [pick("Healing", "Healing Dice", "Healing / Effect"), effectText].join(" ");
-    const isHealing = /(?:heal(?:s|ing)?|restore(?:s|d)?|regain(?:s|ed)?)[^\\n]{0,120}\\b\\d+d\\d+\\b|\\b\\d+d\\d+\\b[^\\n]{0,120}(?:heal(?:s|ing)?|restore|regain)/i.test(healingText);
+    const isHealing = /(?:heal(?:s|ing)?|restore(?:s|d)?|regain(?:s|ed)?)[^\n]{0,120}\b\d+d\d+\b|\b\d+d\d+\b[^\n]{0,120}(?:heal(?:s|ing)?|restore|regain)/i.test(healingText);
     const category = isAttack && isHealing ? "AD" : isAttack ? "A" : isHealing ? "D" : "U";
     const hit = atlasHitDC(s["Attack / Save"], spellStats);
     spellRows.push({
@@ -13385,14 +13385,14 @@ function gatherDeloafData(app, mainFile) {
     const attack = spellFm
       ? !!attackText && !/^(?:none|—|–|-|n\\/a)$/i.test(attackText)
       : !!(raw && (String(raw.hit || "").trim() || String(raw.save_dc || "").trim()));
-    const healing = /(?:heal(?:s|ing)?|restore(?:s|d)?|regain(?:s|ed)?)[^\\n]{0,120}\\b\\d+d\\d+\\b|\\b\\d+d\\d+\\b[^\\n]{0,120}(?:heal(?:s|ing)?|restore|regain)/i.test(desc);
+    const healing = /(?:heal(?:s|ing)?|restore(?:s|d)?|regain(?:s|ed)?)[^\n]{0,120}\b\d+d\d+\b|\b\d+d\d+\b[^\n]{0,120}(?:heal(?:s|ing)?|restore|regain)/i.test(desc);
     if (attack && healing) return "AD";
     if (attack) return "A";
     if (healing) return "D";
     return "U";
   };
   const actionCategoryOrder = { A: 0, AD: 1, D: 2, U: 3 };
-  const cleanActionName = (name) => String(name || "").replace(/^Sp\\d+:\\s*/i, "").replace(/^SpC\\s*:?\\s*/i, "").replace(/^(?:A|AD|D|U):\\s*/i, "").trim();
+  const cleanActionName = (name) => String(name || "").replace(/^Sp(?:\\d+|C)\\s*/i, "").replace(/^(?:A|AD|D|U):\\s*/i, "").trim();
   const findActionSpell = (raw, name) => {
     if (raw && raw.source_id) {
       const file = app.metadataCache.getFirstLinkpathDest(String(raw.source_id), mainFile.path);
