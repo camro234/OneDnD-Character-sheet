@@ -17620,7 +17620,8 @@ class OverviewTracker extends MarkdownRenderChild {
     const file = this.mainFile;
     const d = gatherDeloafData(this.app, file);
     const characterName = String(d.A.name || file.basename).trim() || file.basename;
-    const extended = deloafNeedsExtended(d);
+    const isWizard = (d.classNames || []).some((name) => /^wizard$/i.test(String(name).trim()));
+    const extended = isWizard || deloafNeedsExtended(d);
     const templatePath = `${this.manifest.dir}/templates/${extended ? "deloaf-extended.pdf" : "deloaf-standard.pdf"}`;
     const templateBytes = new Uint8Array(await this.app.vault.adapter.readBinary(templatePath));
     if (templateBytes.length < 5 || String.fromCharCode(...templateBytes.subarray(0, 5)) !== "%PDF-") {
