@@ -16924,7 +16924,8 @@ function pdfSafeFieldText(value) {
 // with "N 0 obj" somewhere in the body, which is true regardless of what
 // text is inside any field's value.
 function fillCharacterSheetPdfTemplate(base64Template, fieldValues, attackOverflowRows) {
-  // Decode in the browser/WebView; Node Buffer is not available on Obsidian mobile.\n  const raw = atob(base64Template);
+  // Decode in the browser/WebView; Node Buffer is not available on Obsidian mobile.
+  const raw = atob(base64Template);
   const xrefIdx = raw.indexOf("\nxref\n");
   if (xrefIdx === -1) throw new Error("PDF template is missing its xref table.");
   let body = raw.slice(0, xrefIdx + 1);
@@ -17046,7 +17047,8 @@ function fillCharacterSheetPdfTemplate(base64Template, fieldValues, attackOverfl
   }
   const trailer = `trailer\n<< /Size ${maxObjNum + 1} /Root ${rootObjNum} 0 R >>\nstartxref\n${xrefStart}\n%%EOF`;
 
-  // Return a Uint8Array so the export path works in both desktop and mobile.\n  return binaryStringToBytes(body + xref + trailer);
+  // Return a Uint8Array so the export path works in both desktop and mobile.
+  return binaryStringToBytes(body + xref + trailer);
 }
 
 // ---- Extra "shaded row" attacks, drawn as real page content ----
@@ -17622,7 +17624,8 @@ class OverviewTracker extends MarkdownRenderChild {
     const characterName = String(d.A.name || file.basename).trim() || file.basename;
     const isWizard = (d.classNames || []).some((name) => /^wizard$/i.test(String(name).trim()));
     const extended = isWizard || deloafNeedsExtended(d);
-    // Obsidian normally provides manifest.dir; retain the same plugin-folder fallback used elsewhere in this file.\n    const pluginDir = (this.manifest && this.manifest.dir) || ".obsidian/plugins/onednd-character-sheet";\n    const templatePath = `${pluginDir}/templates/${extended ? "deloaf-extended.pdf" : "deloaf-standard.pdf"}`;
+    // Obsidian normally provides manifest.dir; retain the same plugin-folder fallback used elsewhere in this file.
+    const pluginDir = (this.manifest && this.manifest.dir) || ".obsidian/plugins/onednd-character-sheet";\n    const templatePath = `${pluginDir}/templates/${extended ? "deloaf-extended.pdf" : "deloaf-standard.pdf"}`;
     const templateBytes = new Uint8Array(await this.app.vault.adapter.readBinary(templatePath));
     if (templateBytes.length < 5 || String.fromCharCode(...templateBytes.subarray(0, 5)) !== "%PDF-") {
       throw new Error(`Invalid or missing deloaf PDF template: ${templatePath}`);
