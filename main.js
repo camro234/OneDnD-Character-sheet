@@ -13395,7 +13395,15 @@ function gatherDeloafData(app, mainFile) {
     healingText: spellFm ? [spellFm.Healing, spellFm["Healing Dice"], spellFm["Healing / Effect"]].filter(Boolean).join(" ") : (raw && raw.healing || ""),
   });
   const actionCategoryOrder = { A: 0, AD: 1, D: 2, U: 3 };
-  const cleanActionName = (name) => String(name || "").replace(/^Sp(?:\d+|C)\s*/i, "").replace(/^(?:A|AD|D|U):\s*/i, "").trim();
+  const cleanActionName = (name) => {
+    let clean = String(name || "").trim();
+    let previous;
+    do {
+      previous = clean;
+      clean = clean.replace(/^Sp(?:\\d+|C)\\s*/i, "").replace(/^(?:AD|A|D|U):\\s*/i, "").trim();
+    } while (clean !== previous);
+    return clean;
+  };
   const findActionSpell = (raw, name) => {
     if (raw && raw.source_id) {
       const file = app.metadataCache.getFirstLinkpathDest(String(raw.source_id), mainFile.path);
