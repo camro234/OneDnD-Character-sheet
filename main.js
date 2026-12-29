@@ -13380,13 +13380,13 @@ function gatherDeloafData(app, mainFile) {
   const actionCategoryOrder = { A: 0, AD: 1, D: 2, U: 3 };
   const sortActionRows = (list) => {
     for (const row of list) {
-      const key = String(row.name || "").replace(/^Sp\\d+:\\s*/i, "").replace(/^SpC\\s+/i, "").toLowerCase();
+      const key = String(row.name || "").replace(/^Sp\\d+:\\s*/i, "").replace(/^SpC\\s+/i, "").replace(/^(?:A|AD|D|U):\\s*/i, "").toLowerCase();
       const spell = row.raw && row.raw.source === "spell-cantrip" && row.raw.source_id
         ? [...actionSpellByName.values()].find((p) => p.file.path === row.raw.source_id)
         : actionSpellByName.get(key);
       row.spellLevel = spell ? Math.max(0, Math.min(9, Number(spellLevelOf(spell.fm, spell.file)) || 0)) : null;
       row.category = actionCategory(row.raw, spell && spell.fm);
-      row.sortName = String(row.name || "").replace(/^Sp\\d+:\\s*/i, "").replace(/^SpC\\s+/i, "");
+      row.sortName = String(row.name || "").replace(/^Sp\\d+:\\s*/i, "").replace(/^SpC\\s+/i, "").replace(/^(?:A|AD|D|U):\\s*/i, "");
       const levelLabel = row.spellLevel == null ? "" : row.spellLevel === 0 ? "SpC " : `Sp${row.spellLevel} `;
       row.name = `${levelLabel}${row.category}: ${row.sortName}`;
     }
