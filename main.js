@@ -13322,11 +13322,23 @@ function gatherDeloafData(app, mainFile) {
     const conc = s.Concentration === true || /concentration/i.test(pick("Duration"));
     const ritual = s.Ritual === true || /ritual/i.test(pick("Casting Time"));
     const details = [deloafCastingTime(pick("Casting Time", "casting_time")).replace(/\s*or Ritual$/i, ""), conc ? "Conc." : "", ritual ? "Ritual" : ""].filter(Boolean).join(" · ");
+    // Spell-list classification: A = attack, AD = attack + healing,
+    // D = healing/defence/buff, U = utility. Keep this inside each spell
+    // level; it does not change Action / Bonus Action / Reaction grouping.
+    const effectText = [pick("Description", "description"), pick("Damage / Effect", "Damage/Effect")].join(" ").toLowerCase();
+    const attackText = pick("Attack / Save");
+    const isAttack = (!!attackText && !/^none$/i.test(attackText)) ||
+      /\\b(deal[s]? damage|damage roll|attack roll|make an attack)\\b/.test(effectText) ||
+      /^\\s*\\d+d\\d+/i.test(pick("Damage / Effect", "Damage/Effect"));
+    const isHealing = /\\b(heal(?:s|ing)?|restore[s]? hit points|regain[s]? hit points|hit points? restored)\\b/.test(effectText);
+    const isDefence = /\\b(shield|protect(?:s|ed|ion)?|defen[cs]e|temporary hit points|resistance|resistant|armor class|armour class|ac bonus|advantage|buff|ward)\\b/.test(effectText);
+    const category = isAttack && isHealing ? "AD" : isAttack ? "A" : isHealing || isDefence ? "D" : "U";
     const hit = atlasHitDC(s["Attack / Save"], spellStats);
     spellRows.push({
       sortLevel: lvl,
       level: lvl === 50 ? "" : lvl === 0 ? "C" : String(lvl),
-      name: `${sf ? sf.basename : target.split("/").pop()}${details ? ` · ${details}` : ""}`,
+      category,
+      name: `${category}: ${sf ? sf.basename : target.split("/").pop()}${details ? ` · ${details}` : ""}`,
       range: pick("Range / Area", "Range").replace(/\s*\(.*?\)\s*$/, ""),
       atk: hit === "–" ? "" : hit,
       verbal: comps.some((c) => /^(V|VERBAL)\b/.test(c)),
@@ -13348,7 +13360,12 @@ function gatherDeloafData(app, mainFile) {
       }
     }
   }
-  spellRows.sort((a, b) => a.sortLevel - b.sortLevel || a.name.localeCompare(b.name));
+  const deloafCategoryOrder = { A: 0, AD: 1, D: 2, U: 3 };
+  spellRows.sort((a, b) =>
+    a.sortLevel - b.sortLevel ||
+    deloafCategoryOrder[a.category] - deloafCategoryOrder[b.category] ||
+    a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
+  );
 
   // Resolve spell metadata once so Actions-tab spell rows can be sorted
   // by spell level even when their casting time places them in different
