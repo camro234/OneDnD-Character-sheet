@@ -1,0 +1,54 @@
+name: Extract deloaf PDF templates
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/extract-deloaf-pdfs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Extract original PDF templates from the currently embedded gzip data
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const zlib = require('zlib');
+          const source = fs.readFileSync('main.js', 'utf8');
+          fs.mkdirSync('templates', { recursive: true });
+          for (const [constant, output] of [
+            ['DELOAF_TPL_STANDARD_GZ_B64', 'templates/deloaf-standard.pdf'],
+            ['DELOAF_TPL_EXTENDED_GZ_B64', 'templates/deloaf-extended.pdf'],
+          ]) {
+            const re = new RegExp('const\\s+' + constant + '\\s*=\\s*"([A-Za-z0-9+/=]+)"\\s*;');
+            const match = source.match(re);
+            if (!match) throw new Error('Could not find embedded template: ' + constant);
+            const pdf = zlib.gunzipSync(Buffer.from(match[1], 'base64'));
+            if (pdf.subarray(0, 5).toString('ascii') !== '%PDF-') {
+              throw new Error('Extracted template is not a PDF: ' + output);
+            }
+            fs.writeFileSync(output, pdf);
+            console.log(output + ': ' + pdf.length + ' bytes');
+          }
+          NODE
+
+      - name: Commit extracted PDF assets
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add templates/deloaf-standard.pdf templates/deloaf-extended.pdf
+          if git diff --cached --quiet; then
+            echo "PDF templates already exist and are unchanged."
+            exit 0
+          fi
+          git commit -m "Extract deloaf templates as PDF assets"
+          git push
