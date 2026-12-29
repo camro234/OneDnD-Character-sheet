@@ -17626,7 +17626,7 @@ class OverviewTracker extends MarkdownRenderChild {
     const extended = isWizard || deloafNeedsExtended(d);
     // The packaging workflow installs the PDF assets directly in the
     // plugin directory alongside main.js, manifest.json and styles.css.
-    // Keep the export entirely local: do not fetch templates from GitHub.
+    // The release ZIP uses this same flat layout. Keep the export entirely local.
     const plugin = this.app.plugins?.plugins?.["onednd-character-sheet"];
     const pluginDir = plugin?.manifest?.dir;
     if (!pluginDir) {
