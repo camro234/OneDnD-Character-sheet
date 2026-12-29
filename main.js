@@ -13363,39 +13363,39 @@ function gatherDeloafData(app, mainFile) {
     console.error("D&D Character Sheet: Deloaf action spell lookup failed", e);
   }
   const actionCategory = (raw, spellFm) => {
-    const desc = [
-      raw && raw.description, raw && raw.effect,
-      spellFm && spellFm.Description, spellFm && spellFm.description,
-      spellFm && spellFm["Damage / Effect"], spellFm && spellFm["Damage/Effect"],
-    ].filter(Boolean).join(" ").toLowerCase();
-    const attack = !!(raw && (String(raw.hit || "").trim() || String(raw.save_dc || "").trim() || (String(raw.damage || "").trim() && String(raw.damage || "").trim() !== "0"))) ||
-      /\b(attack|attacks|deal[s]? damage|damage roll|make an attack)\b/.test(desc);
+    const desc = [raw && raw.description, raw && raw.effect, spellFm && spellFm.Description, spellFm && spellFm.description, spellFm && spellFm["Damage / Effect"], spellFm && spellFm["Damage/Effect"]].filter(Boolean).join(" ").toLowerCase();
+    const attack = !!(raw && (String(raw.hit || "").trim() || String(raw.save_dc || "").trim() || (String(raw.damage || "").trim() && String(raw.damage || "").trim() !== "0"))) || /\b(attack|attacks|deal[s]? damage|damage roll|make an attack|spell attack)\b/.test(desc);
     const healing = /\b(heal(?:s|ing)?|restore[s]? hit points|regain[s]? hit points|hit points? restored)\b/.test(desc);
-    const defence = /\b(shield|protect(?:s|ed|ion)?|defen[cs]e|temporary hit points|resistance|resistant|armor class|armour class|ac bonus|advantage)\b/.test(desc);
+    const defence = /\b(shield|protect(?:s|ed|ion)?|defen[cs]e|temporary hit points|resistance|resistant|armor class|armour class|ac bonus|advantage|buff|ward)\b/.test(desc);
     if (attack && healing) return "AD";
     if (attack) return "A";
     if (healing || defence) return "D";
     return "U";
   };
   const actionCategoryOrder = { A: 0, AD: 1, D: 2, U: 3 };
+  const cleanActionName = (name) => String(name || "").replace(/^Sp\\d+:\\s*/i, "").replace(/^SpC\\s*:?\\s*/i, "").replace(/^(?:A|AD|D|U):\\s*/i, "").trim();
+  const findActionSpell = (raw, name) => {
+    if (raw && raw.source_id) {
+      const file = app.metadataCache.getFirstLinkpathDest(String(raw.source_id), mainFile.path);
+      if (file) return { file, fm: fmOf(file) };
+      const found = [...actionSpellByName.values()].find((p) => p.file.path === String(raw.source_id));
+      if (found) return found;
+    }
+    return actionSpellByName.get(cleanActionName(name).toLowerCase()) || null;
+  };
   const sortActionRows = (list) => {
     for (const row of list) {
-      const key = String(row.name || "").replace(/^Sp\\d+:\\s*/i, "").replace(/^SpC\\s+/i, "").replace(/^(?:A|AD|D|U):\\s*/i, "").toLowerCase();
-      const spell = row.raw && row.raw.source === "spell-cantrip" && row.raw.source_id
-        ? [...actionSpellByName.values()].find((p) => p.file.path === row.raw.source_id)
-        : actionSpellByName.get(key);
+      const spell = findActionSpell(row.raw, row.name);
       row.spellLevel = spell ? Math.max(0, Math.min(9, Number(spellLevelOf(spell.fm, spell.file)) || 0)) : null;
       row.category = actionCategory(row.raw, spell && spell.fm);
-      row.sortName = String(row.name || "").replace(/^Sp\\d+:\\s*/i, "").replace(/^SpC\\s+/i, "").replace(/^(?:A|AD|D|U):\\s*/i, "");
-      const levelLabel = row.spellLevel == null ? "" : row.spellLevel === 0 ? "SpC " : `Sp${row.spellLevel} `;
-      row.name = `${levelLabel}${row.category}: ${row.sortName}`;
+      row.sortName = cleanActionName(row.name);
+      const levelLabel = row.spellLevel == null ? "" : row.spellLevel === 0 ? "SpC " : "Sp" + row.spellLevel + " ";
+      row.name = levelLabel + row.category + ": " + row.sortName;
     }
     list.sort((a, b) => {
       const ag = a.spellLevel == null ? 0 : a.spellLevel + 1;
       const bg = b.spellLevel == null ? 0 : b.spellLevel + 1;
-      return ag - bg ||
-        actionCategoryOrder[a.category] - actionCategoryOrder[b.category] ||
-        a.sortName.localeCompare(b.sortName, undefined, { sensitivity: "base" });
+      return ag - bg || actionCategoryOrder[a.category] - actionCategoryOrder[b.category] || a.sortName.localeCompare(b.sortName, undefined, { sensitivity: "base" });
     });
   };
 
