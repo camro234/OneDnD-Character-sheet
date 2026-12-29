@@ -13459,6 +13459,12 @@ function gatherDeloafData(app, mainFile) {
   } catch (e) {
     console.error("D&D Character Sheet: deloaf PDF spell-attack lookup failed", e);
   }
+  // Include any explicitly selected spell attacks in the same ordering pass
+  // as the existing action rows; they may have been appended after the first
+  // pass above.
+  sortActionRows(acts.action);
+  sortActionRows(acts.bonus_action);
+  sortActionRows(acts.reaction);
 
   // Names already represented in an action list or an ability row.
   // Used below to avoid adding the same limited-use feature twice.
