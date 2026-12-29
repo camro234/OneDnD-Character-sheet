@@ -103,6 +103,20 @@ jobs:
           test -s templates/deloaf-extended.pdf
           mkdir -p release-assets
           cp manifest.json main.js styles.css templates/deloaf-standard.pdf templates/deloaf-extended.pdf release-assets/
+          # BRAT only installs main.js, manifest.json and styles.css. Embed the
+          # PDF bytes in the release main.js so Deloaf export works offline.
+          node <<'NODE'
+          const fs = require('fs');
+          const standard = fs.readFileSync('templates/deloaf-standard.pdf').toString('base64');
+          const extended = fs.readFileSync('templates/deloaf-extended.pdf').toString('base64');
+          fs.appendFileSync('release-assets/main.js',
+            '\\n// Locally embedded Deloaf PDF templates for standard Obsidian/BRAT installs.\\n' +
+            'const DELOAF_PDF_TEMPLATES = ' + JSON.stringify({
+              'deloaf-standard.pdf': '__STANDARD__',
+              'deloaf-extended.pdf': '__EXTENDED__'
+            }).replace('"__STANDARD__"', 'JSON.stringify(standard)').replace('"__EXTENDED__"', 'JSON.stringify(extended)') +
+            ';\\n');
+          NODE
           cd release-assets
           zip "onednd-character-sheet-${{ steps.version.outputs.version }}.zip" manifest.json main.js styles.css deloaf-standard.pdf deloaf-extended.pdf
           cd ..
