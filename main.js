@@ -13328,10 +13328,10 @@ function gatherDeloafData(app, mainFile) {
     const effectText = [pick("Description", "description"), pick("Damage / Effect", "Damage/Effect")].join(" ").toLowerCase();
     const attackText = pick("Attack / Save");
     const isAttack = (!!attackText && !/^none$/i.test(attackText)) ||
-      /\\b(deal[s]? damage|damage roll|attack roll|make an attack)\\b/.test(effectText) ||
-      /^\\s*\\d+d\\d+/i.test(pick("Damage / Effect", "Damage/Effect"));
-    const isHealing = /\\b(heal(?:s|ing)?|restore[s]? hit points|regain[s]? hit points|hit points? restored)\\b/.test(effectText);
-    const isDefence = /\\b(shield|protect(?:s|ed|ion)?|defen[cs]e|temporary hit points|resistance|resistant|armor class|armour class|ac bonus|advantage|buff|ward)\\b/.test(effectText);
+      /\b(deal[s]? damage|damage roll|attack roll|make an attack)\b/.test(effectText) ||
+      /^\s*\d+d\d+/i.test(pick("Damage / Effect", "Damage/Effect"));
+    const isHealing = /\b(heal(?:s|ing)?|restore[s]? hit points|regain[s]? hit points|hit points? restored)\b/.test(effectText);
+    const isDefence = /\b(shield|protect(?:s|ed|ion)?|defen[cs]e|temporary hit points|resistance|resistant|armor class|armour class|ac bonus|advantage|buff|ward)\b/.test(effectText);
     const category = isAttack && isHealing ? "AD" : isAttack ? "A" : isHealing || isDefence ? "D" : "U";
     const hit = atlasHitDC(s["Attack / Save"], spellStats);
     spellRows.push({
