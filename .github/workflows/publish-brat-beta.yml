@@ -116,8 +116,8 @@ jobs:
             release-assets/manifest.json \
             release-assets/main.js \
             release-assets/styles.css \
-            release-assets/templates/deloaf-standard.pdf \
-            release-assets/templates/deloaf-extended.pdf \
+            release-assets/deloaf-standard.pdf \
+            release-assets/deloaf-extended.pdf \
             release-assets/onednd-character-sheet-${{ steps.version.outputs.version }}.zip \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
