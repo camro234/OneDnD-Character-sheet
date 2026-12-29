@@ -17624,9 +17624,10 @@ class OverviewTracker extends MarkdownRenderChild {
     const characterName = String(d.A.name || file.basename).trim() || file.basename;
     const isWizard = (d.classNames || []).some((name) => /^wizard$/i.test(String(name).trim()));
     const extended = isWizard || deloafNeedsExtended(d);
-    // The packaging workflow installs the PDF assets directly in the
-    // plugin directory alongside main.js, manifest.json and styles.css.
-    // The release ZIP uses this same flat layout. Keep the export entirely local.
+    // BRAT installs the three standard Obsidian plugin files, not arbitrary
+    // extra release assets. Prefer a standalone local PDF when present; beta
+    // release builds also embed both templates in main.js so the exporter
+    // remains fully local after a normal BRAT install.
     const plugin = this.app.plugins?.plugins?.["onednd-character-sheet"];
     const pluginDir = plugin?.manifest?.dir;
     if (!pluginDir) {
@@ -17638,10 +17639,19 @@ class OverviewTracker extends MarkdownRenderChild {
     try {
       templateBytes = new Uint8Array(await this.app.vault.adapter.readBinary(templatePath));
     } catch (error) {
-      throw new Error(`Deloaf template not found locally: ${templatePath}. Reinstall the plugin release so its PDF assets are installed alongside main.js. ${error?.message || error}`);
+      const embedded = typeof DELOAF_PDF_TEMPLATES !== "undefined"
+        ? DELOAF_PDF_TEMPLATES[templateName]
+        : null;
+      if (typeof embedded === "string" && embedded.length > 0) {
+        const binary = atob(embedded);
+        templateBytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) templateBytes[i] = binary.charCodeAt(i);
+      } else {
+        throw new Error(`Deloaf template is missing from the local plugin installation: ${templateName}. The installed release does not contain an embedded template. ${error?.message || error}`);
+      }
     }
     if (templateBytes.length < 5 || String.fromCharCode(...templateBytes.subarray(0, 5)) !== "%PDF-") {
-      throw new Error(`Invalid or missing deloaf PDF template: ${templatePath || templateName}`);
+      throw new Error(`Invalid local deloaf PDF template: ${templateName}`);
     }
     const template = pdfBytesToBinaryString(templateBytes);
     const pdfBytes = fillDeloafTemplate(template, buildDeloafFieldValues(d, extended));
