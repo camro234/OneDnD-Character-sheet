@@ -31,6 +31,8 @@ jobs:
           mkdir -p release-assets
           jq --arg version "$RELEASE_VERSION" '.version = $version' manifest.json > release-assets/manifest.json
           cp main.js styles.css release-assets/
+          mkdir -p release-assets/templates
+          cp templates/deloaf-standard.pdf templates/deloaf-extended.pdf release-assets/templates/
           echo "Prepared release assets for $RELEASE_VERSION"
 
       - name: Publish GitHub prerelease
@@ -42,6 +44,8 @@ jobs:
             release-assets/manifest.json \
             release-assets/main.js \
             release-assets/styles.css \
+            release-assets/templates/deloaf-standard.pdf \
+            release-assets/templates/deloaf-extended.pdf \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "$RELEASE_VERSION" \
