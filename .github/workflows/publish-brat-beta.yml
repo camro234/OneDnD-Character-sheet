@@ -101,11 +101,10 @@ jobs:
           test -s styles.css
           test -s templates/deloaf-standard.pdf
           test -s templates/deloaf-extended.pdf
-          mkdir -p release-assets/templates
-          cp manifest.json main.js styles.css release-assets/
-          cp templates/deloaf-standard.pdf templates/deloaf-extended.pdf release-assets/templates/
+          mkdir -p release-assets
+          cp manifest.json main.js styles.css templates/deloaf-standard.pdf templates/deloaf-extended.pdf release-assets/
           cd release-assets
-          zip -r "onednd-character-sheet-${{ steps.version.outputs.version }}.zip" manifest.json main.js styles.css templates
+          zip "onednd-character-sheet-${{ steps.version.outputs.version }}.zip" manifest.json main.js styles.css deloaf-standard.pdf deloaf-extended.pdf
           cd ..
 
       - name: Publish GitHub prerelease
