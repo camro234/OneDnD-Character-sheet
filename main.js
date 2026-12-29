@@ -10570,8 +10570,16 @@ class ActionsTracker extends MarkdownRenderChild {
         else if (actionType === "Reaction") spellsByGroup.Reaction.push(p);
         else if (actionType === "Action") spellsByGroup.Action.push(p);
       }
+      // Keep each Actions-tab spell group ordered by spell level first
+      // (cantrips, then 1st through 9th), and alphabetically within each
+      // level. This makes the ordering consistent across Action, Bonus
+      // Action, and Reaction spell lists.
       for (const g of Object.keys(spellsByGroup)) {
-        spellsByGroup[g].sort((a, b) => a.file.basename.localeCompare(b.file.basename));
+        spellsByGroup[g].sort((a, b) => {
+          const levelA = Number(spellLevelOf(a.fm, a.file)) || 0;
+          const levelB = Number(spellLevelOf(b.fm, b.file)) || 0;
+          return levelA - levelB || a.file.basename.localeCompare(b.file.basename);
+        });
       }
     } catch (e) {
       console.error("D&D Character Sheet: Actions-tab spell lookup failed", e);
