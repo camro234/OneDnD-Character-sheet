@@ -6,6 +6,7 @@ on:
     paths-ignore:
       - "manifest.json"
       - "versions.json"
+      - ".github/workflows/**"
   workflow_dispatch:
     inputs:
       version:
