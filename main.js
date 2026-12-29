@@ -13269,20 +13269,26 @@ function deloafUses(entry) {
 // One shared classifier for spell-list and action-list entries.
 // A = an attack roll/DC, or a non-utility/non-warding/non-buff damage/effect.
 // D = warding, buff, healing, or temporary hit points. Both = AD.
-function classifyDeloafEffect({ attackText = "", description = "", effectText = "", healingText = "" } = {}) {
-  const attackValue = String(attackText || "").trim();
-  const hasAttackRollOrDC = !!attackValue && !/^(?:none|—|–|-|n\/a)$/i.test(attackValue);
-  const effect = String(effectText || "");
-  const desc = String(description || "");
-  const effectParts = effect.split(/[;\n]+/).map((part) => part.trim()).filter(Boolean);
-  const hasOffensiveEffect = effectParts.some((part) =>
-    !/\b(?:utility|warding|buff)\b/i.test(part)
+function classifyDeloafEffect({ description = "", effectText = "" } = {}) {
+  const attackCategories = [
+    "Acid", "Bludgeoning", "Cold", "Fire", "Force", "Lightning", "Necrotic",
+    "Piercing", "Poison", "Psychic", "Radiant", "Slashing", "Thunder",
+    "Blinded", "Charmed", "Deafened", "Exhaustion", "Frightened", "Grappled",
+    "Incapacitated", "Invisible", "Paralyzed", "Petrified", "Poisoned", "Prone",
+    "Restrained", "Stunned", "Unconscious", "Compulsion", "Control", "Curse",
+    "Damage", "Debuff", "Deception"
+  ];
+  const defenceCategories = ["Banishment", "Buff", "Healing", "Negation", "Warding"];
+  const normalizedEffect = String(effectText || "").toLowerCase().replace(/[^a-z]+/g, " ").trim();
+  const hasCategory = (categories) => categories.some((category) =>
+    (" " + normalizedEffect + " ").includes(" " + category.toLowerCase() + " ")
   );
-  const defensiveText = [effect, desc, healingText].join(" ");
-  const hasDefensiveEffect = /\b(?:warding|buff)\b/i.test(defensiveText) ||
-    /\b(?:heal(?:s|ed|ing)?|healing|temporary hit points?|temp(?:orary)?\s+hp)\b/i.test(defensiveText);
-  const hasAttack = hasAttackRollOrDC || hasOffensiveEffect;
-  return hasAttack && hasDefensiveEffect ? "AD" : hasAttack ? "A" : hasDefensiveEffect ? "D" : "U";
+  const hasAttack = hasCategory(attackCategories);
+  const desc = String(description || "");
+  const hasDefence = hasCategory(defenceCategories) ||
+    /\bheal(?:s|ed|ing)?\b/i.test(desc) ||
+    /\btemporary hit points?\b/i.test(desc);
+  return hasAttack && hasDefence ? "AD" : hasAttack ? "A" : hasDefence ? "D" : "U";
 }
 
 function deloafCastingTime(t) {
@@ -13343,9 +13349,7 @@ function gatherDeloafData(app, mainFile) {
     const details = [deloafCastingTime(pick("Casting Time", "casting_time")).replace(/\s*or Ritual$/i, ""), conc ? "Conc." : "", ritual ? "Ritual" : ""].filter(Boolean).join(" · ");
     const effectText = pick("Damage / Effect", "Damage/Effect");
     const descriptionText = pick("Description", "description");
-    const attackText = pick("Attack / Save", "Atk/Save", "Save DC", "DC");
-    const healingText = pick("Healing", "Healing Dice", "Healing / Effect");
-    const category = classifyDeloafEffect({ attackText, description: descriptionText, effectText, healingText });
+    const category = classifyDeloafEffect({ description: descriptionText, effectText });
     const hit = atlasHitDC(s["Attack / Save"], spellStats);
     spellRows.push({
       sortLevel: lvl,
@@ -13393,12 +13397,10 @@ function gatherDeloafData(app, mainFile) {
     console.error("D&D Character Sheet: Deloaf action spell lookup failed", e);
   }
   const actionCategory = (raw, spellFm) => classifyDeloafEffect({
-    attackText: spellFm ? (spellFm["Attack / Save"] || spellFm["Atk/Save"] || spellFm["Save DC"] || spellFm.DC || "") : (raw && (raw.hit || raw.save_dc || "")),
     description: [raw && raw.description, spellFm && spellFm.Description, spellFm && spellFm.description].filter(Boolean).join(" "),
     effectText: spellFm
       ? [spellFm["Damage / Effect"], spellFm["Damage/Effect"], spellFm.Effect].filter(Boolean).join(" ")
       : [raw && raw.damage, raw && raw.damage_type, raw && raw.effect].filter(Boolean).join(" "),
-    healingText: spellFm ? [spellFm.Healing, spellFm["Healing Dice"], spellFm["Healing / Effect"]].filter(Boolean).join(" ") : (raw && raw.healing || ""),
   });
   const actionCategoryOrder = { A: 0, AD: 1, D: 2, U: 3 };
   const cleanActionName = (name) => {
