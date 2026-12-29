@@ -17624,9 +17624,11 @@ class OverviewTracker extends MarkdownRenderChild {
     const characterName = String(d.A.name || file.basename).trim() || file.basename;
     const isWizard = (d.classNames || []).some((name) => /^wizard$/i.test(String(name).trim()));
     const extended = isWizard || deloafNeedsExtended(d);
-    // Obsidian normally provides manifest.dir; retain the same plugin-folder fallback used elsewhere in this file.
-    const pluginDir = (this.manifest && this.manifest.dir) || ".obsidian/plugins/onednd-character-sheet";
-    const templatePath = `${pluginDir}/templates/${extended ? "deloaf-extended.pdf" : "deloaf-standard.pdf"}`;
+    // Resolve the installed plugin directory from the vault config directory.
+    // This view is not the Plugin instance, so this.manifest is not available here.
+    const configDir = this.app.vault.configDir || ".obsidian";
+    const pluginDir = `${configDir}/plugins/onednd-character-sheet`;
+    const templatePath = `${pluginDir}/${extended ? "deloaf-extended.pdf" : "deloaf-standard.pdf"}`;
     const templateBytes = new Uint8Array(await this.app.vault.adapter.readBinary(templatePath));
     if (templateBytes.length < 5 || String.fromCharCode(...templateBytes.subarray(0, 5)) !== "%PDF-") {
       throw new Error(`Invalid or missing deloaf PDF template: ${templatePath}`);
