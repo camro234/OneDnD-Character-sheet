@@ -33,7 +33,7 @@ jobs:
           const fs = require('fs');
           const manifest = JSON.parse(fs.readFileSync('manifest.json', 'utf8'));
           const versions = JSON.parse(fs.readFileSync('versions.json', 'utf8'));
-          for (const file of ['main.js', 'manifest.json', 'styles.css', 'versions.json']) {
+          for (const file of ['main.js', 'manifest.json', 'styles.css', 'versions.json', 'templates/deloaf-standard.pdf', 'templates/deloaf-extended.pdf']) {
             if (!fs.existsSync(file)) throw new Error(`Required plugin file missing: ${file}`);
           }
           if (!manifest.version) throw new Error('manifest.json has no version');
@@ -50,7 +50,7 @@ jobs:
         run: |
           VERSION=$(node -p "require('./manifest.json').version")
           mkdir -p dist
-          zip -j "dist/onednd-character-sheet-${VERSION}.zip" main.js manifest.json styles.css
+          zip -r "dist/onednd-character-sheet-${VERSION}.zip" main.js manifest.json styles.css templates
 
       - name: Upload installable plugin package
         uses: actions/upload-artifact@v4
