@@ -17624,12 +17624,22 @@ class OverviewTracker extends MarkdownRenderChild {
     const characterName = String(d.A.name || file.basename).trim() || file.basename;
     const isWizard = (d.classNames || []).some((name) => /^wizard$/i.test(String(name).trim()));
     const extended = isWizard || deloafNeedsExtended(d);
-    // Resolve the installed plugin directory from the vault config directory.
-    // This view is not the Plugin instance, so this.manifest is not available here.
-    const configDir = this.app.vault.configDir || ".obsidian";
-    const pluginDir = `${configDir}/plugins/onednd-character-sheet`;
-    const templatePath = `${pluginDir}/templates/${extended ? "deloaf-extended.pdf" : "deloaf-standard.pdf"}`;
-    const templateBytes = new Uint8Array(await this.app.vault.adapter.readBinary(templatePath));
+    // Resolve the actual installed plugin directory from Obsidian's plugin
+    // registry. The view is not the Plugin instance, and the folder name can
+    // differ between installation methods; do not guess it from configDir.
+    const plugin = this.app.plugins?.plugins?.["onednd-character-sheet"];
+    const pluginDir = plugin?.manifest?.dir;
+    if (!pluginDir) {
+      throw new Error("Cannot locate the installed One DnD Character Sheet plugin directory. Try updating/reinstalling the plugin through BRAT.");
+    }
+    const templateName = extended ? "deloaf-extended.pdf" : "deloaf-standard.pdf";
+    const templatePath = `${pluginDir}/templates/${templateName}`;
+    let templateBytes;
+    try {
+      templateBytes = new Uint8Array(await this.app.vault.adapter.readBinary(templatePath));
+    } catch (error) {
+      throw new Error(`Missing ${templateName} in plugin folder ${pluginDir}/templates. The installed plugin package does not contain its PDF templates; update/reinstall the plugin from a release that includes the templates.`);
+    }
     if (templateBytes.length < 5 || String.fromCharCode(...templateBytes.subarray(0, 5)) !== "%PDF-") {
       throw new Error(`Invalid or missing deloaf PDF template: ${templatePath}`);
     }
