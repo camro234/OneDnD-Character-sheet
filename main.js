@@ -13327,7 +13327,7 @@ function gatherDeloafData(app, mainFile) {
     const attackText = pick("Attack / Save", "Atk/Save", "Save DC", "DC");
     // A spell is an attack category whenever its mechanics specify an
     // attack roll or a saving throw DC. Do not infer this from prose alone.
-    const isAttack = !!attackText && !/^(?:none|—|–|-|n\\/a)$/i.test(attackText.trim());
+    const isAttack = !!attackText && !/^(?:none|—|–|-|n\/a)$/i.test(attackText.trim());
     // Healing classification requires an actual dice expression in a
     // healing/restore/regain context, not merely defensive/buff wording.
     const healingText = [pick("Healing", "Healing Dice", "Healing / Effect"), effectText].join(" ");
@@ -13383,7 +13383,7 @@ function gatherDeloafData(app, mainFile) {
     const desc = [raw && raw.description, raw && raw.effect, spellFm && spellFm.Description, spellFm && spellFm.description, spellFm && spellFm["Damage / Effect"], spellFm && spellFm["Damage/Effect"], spellFm && spellFm.Healing, spellFm && spellFm["Healing Dice"], spellFm && spellFm["Healing / Effect"]].filter(Boolean).join(" ");
     const attackText = spellFm ? String(spellFm["Attack / Save"] || spellFm["Atk/Save"] || spellFm["Save DC"] || spellFm.DC || "").trim() : "";
     const attack = spellFm
-      ? !!attackText && !/^(?:none|—|–|-|n\\/a)$/i.test(attackText)
+      ? !!attackText && !/^(?:none|—|–|-|n\/a)$/i.test(attackText)
       : !!(raw && (String(raw.hit || "").trim() || String(raw.save_dc || "").trim()));
     const healing = /(?:heal(?:s|ing)?|restore(?:s|d)?|regain(?:s|ed)?)[^\n]{0,120}\b\d+d\d+\b|\b\d+d\d+\b[^\n]{0,120}(?:heal(?:s|ing)?|restore|regain)/i.test(desc);
     if (attack && healing) return "AD";
@@ -13392,7 +13392,7 @@ function gatherDeloafData(app, mainFile) {
     return "U";
   };
   const actionCategoryOrder = { A: 0, AD: 1, D: 2, U: 3 };
-  const cleanActionName = (name) => String(name || "").replace(/^Sp(?:\\d+|C)\\s*/i, "").replace(/^(?:A|AD|D|U):\\s*/i, "").trim();
+  const cleanActionName = (name) => String(name || "").replace(/^Sp(?:\d+|C)\s*/i, "").replace(/^(?:A|AD|D|U):\s*/i, "").trim();
   const findActionSpell = (raw, name) => {
     if (raw && raw.source_id) {
       const file = app.metadataCache.getFirstLinkpathDest(String(raw.source_id), mainFile.path);
