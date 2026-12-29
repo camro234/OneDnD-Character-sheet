@@ -13127,19 +13127,49 @@ function fillDeloafTemplate(template, values, shadedFields = []) {
   const objs = marks.map((mk, i) => ({ num: mk.num, text: bodyText.slice(mk.start, i + 1 < marks.length ? marks[i + 1].start : bodyText.length) }));
   const prefix = bodyText.slice(0, marks.length ? marks[0].start : bodyText.length);
   const byName = new Map();
+  const byNum = new Map();
   for (const o of objs) {
+    byNum.set(o.num, o);
     const t = /\/T \(([^)]*)\)/.exec(o.text);
     if (t && /\/FT \/(Tx|Btn)/.test(o.text)) byName.set(t[1], o);
   }
-  // Grey out unavailable slot trackers and hit-die checkboxes in the PDF itself.
+  // Shade the actual circular tracker appearance, not the invisible widget
+  // background. The template's /Off checkbox appearances are empty, while
+  // the circle outline is part of the page artwork. Painting a grey circle
+  // into that /Off appearance fills only the interior and leaves the
+  // printed outline crisp and visible in every PDF viewer.
   for (const name of shadedFields || []) {
-    const o = byName.get(name);
-    if (!o) continue;
-    if (/\/MK\s*<<([^>]*)>>/.test(o.text)) {
-      o.text = o.text.replace(/\/MK\s*<<([^>]*)>>/, (_all, inner) => `/MK << /BG [0.84 0.84 0.84] ${inner.trim()} >>`);
-    } else {
-      o.text = o.text.replace("<<", "<< /MK << /BG [0.84 0.84 0.84] >>");
-    }
+    const widget = byName.get(name);
+    if (!widget || !/\/FT \/Btn\b/.test(widget.text)) continue;
+    const offRef = /\/AP\s*<<\s*\/D\s*<<\s*\/Off\s+(\d+)\s+0\s+R/.exec(widget.text);
+    if (!offRef) continue;
+    const appearance = byNum.get(Number(offRef[1]));
+    if (!appearance) continue;
+    const bbox = /\/BBox\s*\[\s*([\d.-]+)\s+([\d.-]+)\s+([\d.-]+)\s+([\d.-]+)\s*\]/.exec(appearance.text);
+    if (!bbox) continue;
+    const x0 = Number(bbox[1]), y0 = Number(bbox[2]);
+    const w = Number(bbox[3]) - x0, h = Number(bbox[4]) - y0;
+    const radius = Math.min(w, h) * 0.39;
+    const cx = x0 + w / 2, cy = y0 + h / 2;
+    const k = radius * 0.5522847498;
+    const stream = [
+      "q",
+      "0.84 g",
+      `${(cx + radius).toFixed(3)} ${cy.toFixed(3)} m`,
+      `${(cx + radius).toFixed(3)} ${(cy + k).toFixed(3)} ${(cx + k).toFixed(3)} ${(cy + radius).toFixed(3)} ${cx.toFixed(3)} ${(cy + radius).toFixed(3)} c`,
+      `${(cx - k).toFixed(3)} ${(cy + radius).toFixed(3)} ${(cx - radius).toFixed(3)} ${(cy + k).toFixed(3)} ${(cx - radius).toFixed(3)} ${cy.toFixed(3)} c`,
+      `${(cx - radius).toFixed(3)} ${(cy - k).toFixed(3)} ${(cx - k).toFixed(3)} ${(cy - radius).toFixed(3)} ${cx.toFixed(3)} ${(cy - radius).toFixed(3)} c`,
+      `${(cx + k).toFixed(3)} ${(cy - radius).toFixed(3)} ${(cx + radius).toFixed(3)} ${(cy - k).toFixed(3)} ${(cx + radius).toFixed(3)} ${cy.toFixed(3)} c`,
+      "f",
+      "Q",
+    ].join("\n");
+    const streamAt = appearance.text.indexOf("stream\n");
+    const streamEnd = appearance.text.indexOf("\nendstream", streamAt);
+    if (streamAt < 0 || streamEnd < 0) continue;
+    let dictionary = appearance.text.slice(0, streamAt);
+    dictionary = dictionary.replace(/\/Length\s+\d+/, `/Length ${stream.length}`);
+    dictionary = dictionary.replace(/\s*\/Filter\s*\/FlateDecode/, "");
+    appearance.text = dictionary + "stream\n" + stream + "\nendstream\n";
   }
   let nextNum = Math.max(0, ...objs.map((o) => o.num)) + 1;
   const added = [];
@@ -17682,7 +17712,7 @@ class OverviewTracker extends MarkdownRenderChild {
     for (let spellLevel = 1; spellLevel <= 9; spellLevel++) {
       const available = Math.max(0, Number(slotInfo.byLevel?.[spellLevel]?.total) || 0);
       const trackerCount = PDF_DELOAF_SLOT_TRACKER_COUNTS[spellLevel] || 0;
-      if (available === 0) shadedFields.push(`slots_${spellLevel}_total`);
+      // No slot-level label field shading: only unavailable circles are greyed.
       for (let i = available + 1; i <= trackerCount; i++) {
         shadedFields.push(`slots_${spellLevel}_expended_${i}`);
       }
