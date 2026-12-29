@@ -13350,7 +13350,58 @@ function gatherDeloafData(app, mainFile) {
   }
   spellRows.sort((a, b) => a.sortLevel - b.sortLevel || a.name.localeCompare(b.name));
 
-  // actions by kind; "Other" (Channel Divinity...) become ability rows
+  // Resolve spell metadata once so Actions-tab spell rows can be sorted
+  // by spell level even when their casting time places them in different
+  // action-economy sections. This is deliberately independent of Action /
+  // Bonus Action / Reaction: those sections remain intact.
+  const actionSpellByName = new Map();
+  try {
+    for (const p of resolveKnownSpellNotes(app, spellsFm.spells, mainFile.path)) {
+      actionSpellByName.set(String(p.file.basename).trim().toLowerCase(), p);
+    }
+  } catch (e) {
+    console.error("D&D Character Sheet: Deloaf action spell lookup failed", e);
+  }
+  const actionCategory = (raw, spellFm) => {
+    const desc = [
+      raw && raw.description, raw && raw.effect,
+      spellFm && spellFm.Description, spellFm && spellFm.description,
+      spellFm && spellFm["Damage / Effect"], spellFm && spellFm["Damage/Effect"],
+    ].filter(Boolean).join(" ").toLowerCase();
+    const attack = !!(raw && (String(raw.hit || "").trim() || String(raw.save_dc || "").trim() || (String(raw.damage || "").trim() && String(raw.damage || "").trim() !== "0"))) ||
+      /\b(attack|attacks|deal[s]? damage|damage roll|make an attack)\b/.test(desc);
+    const healing = /\b(heal(?:s|ing)?|restore[s]? hit points|regain[s]? hit points|hit points? restored)\b/.test(desc);
+    const defence = /\b(shield|protect(?:s|ed|ion)?|defen[cs]e|temporary hit points|resistance|resistant|armor class|armour class|ac bonus|advantage)\b/.test(desc);
+    if (attack && healing) return "AD";
+    if (attack) return "A";
+    if (healing || defence) return "D";
+    return "U";
+  };
+  const actionCategoryOrder = { A: 0, AD: 1, D: 2, U: 3 };
+  const sortActionRows = (list) => {
+    for (const row of list) {
+      const key = String(row.name || "").replace(/^Sp\\d+:\\s*/i, "").replace(/^SpC\\s+/i, "").toLowerCase();
+      const spell = row.raw && row.raw.source === "spell-cantrip" && row.raw.source_id
+        ? [...actionSpellByName.values()].find((p) => p.file.path === row.raw.source_id)
+        : actionSpellByName.get(key);
+      row.spellLevel = spell ? Math.max(0, Math.min(9, Number(spellLevelOf(spell.fm, spell.file)) || 0)) : null;
+      row.category = actionCategory(row.raw, spell && spell.fm);
+      row.sortName = String(row.name || "").replace(/^Sp\\d+:\\s*/i, "").replace(/^SpC\\s+/i, "");
+      const levelLabel = row.spellLevel == null ? "" : row.spellLevel === 0 ? "SpC " : `Sp${row.spellLevel} `;
+      row.name = `${levelLabel}${row.category}: ${row.sortName}`;
+    }
+    list.sort((a, b) => {
+      const ag = a.spellLevel == null ? 0 : a.spellLevel + 1;
+      const bg = b.spellLevel == null ? 0 : b.spellLevel + 1;
+      return ag - bg ||
+        actionCategoryOrder[a.category] - actionCategoryOrder[b.category] ||
+        a.sortName.localeCompare(b.sortName, undefined, { sensitivity: "base" });
+    });
+  };
+
+  // Actions are grouped by their action-economy type first. Within each
+  // section, non-spell actions precede spells; spells are ordered cantrip,
+  // level 1..9, then A / AD / D / U and alphabetically by name.
   const acts = { action: [], bonus_action: [], reaction: [] };
   const abilityRows = [];
   for (const a of actionsFm.actions_list || []) {
@@ -13369,6 +13420,9 @@ function gatherDeloafData(app, mainFile) {
     else if (t === "action") acts.action.push(row);
     else abilityRows.push({ sortLevel: 99, level: "", name: `${row.name}${row.uses ? ` (${row.uses})` : ""}`, range: row.range, atk: row.atk, source: castingClass, prepared: false });
   }
+  sortActionRows(acts.action);
+  sortActionRows(acts.bonus_action);
+  sortActionRows(acts.reaction);
   // Explicit "Display as attack" spell selections also belong in the
   // matching first-page action-economy list. The PDF previously read only
   // Actions.actions_list, so selected spells never reached these fields.
