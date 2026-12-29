@@ -17624,41 +17624,21 @@ class OverviewTracker extends MarkdownRenderChild {
     const characterName = String(d.A.name || file.basename).trim() || file.basename;
     const isWizard = (d.classNames || []).some((name) => /^wizard$/i.test(String(name).trim()));
     const extended = isWizard || deloafNeedsExtended(d);
-    // Release assets are published at the root of each GitHub release.
-    // Load that canonical asset first: BRAT installations do not consistently
-    // preserve nested template files. Fall back to the bundled copy only if
-    // the release asset cannot be retrieved.
+    // The packaging workflow installs the PDF assets directly in the
+    // plugin directory alongside main.js, manifest.json and styles.css.
+    // Keep the export entirely local: do not fetch templates from GitHub.
     const plugin = this.app.plugins?.plugins?.["onednd-character-sheet"];
-    const version = plugin?.manifest?.version;
     const pluginDir = plugin?.manifest?.dir;
+    if (!pluginDir) {
+      throw new Error("Cannot locate the installed One DnD Character Sheet plugin directory.");
+    }
     const templateName = extended ? "deloaf-extended.pdf" : "deloaf-standard.pdf";
-    const templatePath = pluginDir ? `${pluginDir}/templates/${templateName}` : null;
+    const templatePath = `${pluginDir}/${templateName}`;
     let templateBytes;
-    let remoteError = null;
-    if (version) {
-      const assetUrl = `https://github.com/camro234/OneDnD-Character-sheet/releases/download/${encodeURIComponent(version)}/${templateName}`;
-      try {
-        const response = await requestUrl({ url: assetUrl, method: "GET" });
-        const bytes = new Uint8Array(response.arrayBuffer);
-        if (response.status >= 200 && response.status < 300 &&
-            bytes.length >= 5 && String.fromCharCode(...bytes.subarray(0, 5)) === "%PDF-") {
-          templateBytes = bytes;
-        } else {
-          remoteError = new Error(`GitHub returned HTTP ${response.status} or a non-PDF response for ${templateName}.`);
-        }
-      } catch (error) {
-        remoteError = error;
-      }
-    }
-    if (!templateBytes && templatePath) {
-      try {
-        templateBytes = new Uint8Array(await this.app.vault.adapter.readBinary(templatePath));
-      } catch (localError) {
-        throw new Error(`Could not load ${templateName}. GitHub release ${version || "(unknown version)"}: ${remoteError?.message || "unavailable"}; local file ${templatePath}: ${localError?.message || localError}`);
-      }
-    }
-    if (!templateBytes) {
-      throw new Error(`Could not load ${templateName}: GitHub release ${version || "(unknown version)"} could not be retrieved and the installed plugin directory is unavailable.`);
+    try {
+      templateBytes = new Uint8Array(await this.app.vault.adapter.readBinary(templatePath));
+    } catch (error) {
+      throw new Error(`Deloaf template not found locally: ${templatePath}. Reinstall the plugin release so its PDF assets are installed alongside main.js. ${error?.message || error}`);
     }
     if (templateBytes.length < 5 || String.fromCharCode(...templateBytes.subarray(0, 5)) !== "%PDF-") {
       throw new Error(`Invalid or missing deloaf PDF template: ${templatePath || templateName}`);
