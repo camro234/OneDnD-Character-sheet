@@ -4612,3 +4612,20 @@
   min-width: 11em;
   max-width: 100%;
 }
+
+
+/* D&D Beyond characterValues notes shown beneath their matching spell/action. */
+.dnd-sheet .ddb-custom-note {
+  display: block;
+  margin-top: 4px;
+  padding: 5px 8px;
+  border-left: 2px solid var(--interactive-accent);
+  border-radius: 0 4px 4px 0;
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  font-size: 0.88em;
+  font-weight: normal;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
