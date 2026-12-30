@@ -11576,6 +11576,7 @@ class SpellsTracker extends MarkdownRenderChild {
       for (const h of ["Time", "Range", "Hit/DC", "Effect"]) {
         headerStatsWrap.createEl("span", { text: h });
       }
+      header.createEl("span", { text: "Classification" });
       header.createEl("span", { text: "Display as attack" });
       header.createEl("span", { text: "" });
       header.createEl("span", { text: "" });
@@ -11595,6 +11596,24 @@ class SpellsTracker extends MarkdownRenderChild {
           attr: { "data-link-tags": pTags.map((t) => t.replace(/^#/, "")).join(" ") },
         });
         if (entry.isUpcast) nameSpan.createEl("span", { cls: "spell-upcast-tag", text: " \u2191" });
+        if (!entry.isUpcast) {
+          const classificationSelect = row.createEl("select", { cls: "deloaf-classification-select", attr: { "aria-label": "Deloaf classification override" } });
+          for (const [value, label] of [["", "Automatic"], ["attack", "Attack"], ["attack / defence", "Attack / Defence"], ["defence", "Defence"], ["utility", "Utility"]]) {
+            const option = classificationSelect.createEl("option", { text: label });
+            option.value = value;
+          }
+          classificationSelect.value = String(p.fm.deloaf_classification || "").toLowerCase();
+          classificationSelect.onchange = async () => {
+            await this.app.fileManager.processFrontMatter(p.file, (ffm) => {
+              if (classificationSelect.value) ffm.deloaf_classification = classificationSelect.value;
+              else delete ffm.deloaf_classification;
+            });
+            refreshLiveActionsTrackers(this.mainFile.path);
+            new Notice(`Deloaf classification for ${p.file.basename}: ${classificationSelect.value ? classificationSelect.options[classificationSelect.selectedIndex].text : "Automatic"}`);
+          };
+        } else {
+          row.createEl("span", { text: "" });
+        }
         // Time/Range/Hit-DC/Effect live in their own wrapper (instead of as
         // direct children of .spell-row) purely so a phone-width layout can
         // drop them onto their own row underneath the spell name/Cast
@@ -13269,7 +13288,10 @@ function deloafUses(entry) {
 // One shared classifier for spell-list and action-list entries.
 // A = an attack roll/DC, or a non-utility/non-warding/non-buff damage/effect.
 // D = warding, buff, healing, or temporary hit points. Both = AD.
-function classifyDeloafEffect({ attackText = "", description = "", effectText = "" } = {}) {
+function classifyDeloafEffect({ attackText = "", description = "", effectText = "", classificationOverride = "" } = {}) {
+  const override = String(classificationOverride || "").trim().toLowerCase();
+  const overrideMap = { automatic: "", attack: "A", "attack / defence": "AD", defence: "D", utility: "U" };
+  if (Object.prototype.hasOwnProperty.call(overrideMap, override) && overrideMap[override]) return overrideMap[override];
   const attackCategories = [
     "Acid", "Bludgeoning", "Cold", "Fire", "Force", "Lightning", "Necrotic",
     "Piercing", "Poison", "Psychic", "Radiant", "Slashing", "Thunder",
@@ -13363,7 +13385,7 @@ async function gatherDeloafData(app, mainFile) {
     const details = [deloafCastingTime(pick("Casting Time", "casting_time")).replace(/\s*or Ritual$/i, ""), conc ? "Conc." : "", ritual ? "Ritual" : ""].filter(Boolean).join(" · ");
     const effectText = pick("Damage / Effect", "Damage/Effect");
     const descriptionText = await fullSpellDescription(sf, s);
-    const category = classifyDeloafEffect({ attackText: s["Attack / Save"], description: descriptionText, effectText });
+    const category = classifyDeloafEffect({ attackText: s["Attack / Save"], description: descriptionText, effectText, classificationOverride: s.deloaf_classification });
     const hit = atlasHitDC(s["Attack / Save"], spellStats);
     spellRows.push({
       sortLevel: lvl,
@@ -13420,6 +13442,7 @@ async function gatherDeloafData(app, mainFile) {
     effectText: spell
       ? [spell.fm["Damage / Effect"], spell.fm["Damage/Effect"], spell.fm.Effect].filter(Boolean).join(" ")
       : [raw && raw.damage, raw && raw.damage_type, raw && raw.effect].filter(Boolean).join(" "),
+    classificationOverride: spell ? spell.fm.deloaf_classification : "",
   });
   const actionCategoryOrder = { A: 0, AD: 1, D: 2, U: 3 };
   const cleanActionName = (name) => {
