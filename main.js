@@ -27545,8 +27545,50 @@ module.exports = class Dnd2024CharacterSheetPlugin extends Plugin {
       }
     };
 
-    this.registerMarkdownPostProcessor((el) => {
+    this.registerMarkdownPostProcessor((el, ctx) => {
       tagDndSheetElements(el);
+
+      // Spell notes opened from the Spells/Actions lists get a persistent
+      // Deloaf classification override directly in the rendered note.
+      // The same frontmatter key is consumed by the shared Deloaf classifier
+      // for both the spell list and action list, and by PDF export.
+      if (!el.querySelector(".deloaf-note-classification")) {
+        const spellFile = this.app.vault.getAbstractFileByPath(ctx.sourcePath);
+        const spellCache = spellFile && this.app.metadataCache.getFileCache(spellFile);
+        const spellTags = spellCache ? getAllTags(spellCache) || [] : [];
+        if (spellFile && hasSpellTag(spellTags)) {
+          const wrap = el.createDiv({ cls: "deloaf-note-classification" });
+          const label = wrap.createEl("label", {
+            text: "Classification",
+            cls: "deloaf-note-classification-label"
+          });
+          const select = wrap.createEl("select", {
+            cls: "deloaf-classification-select",
+            attr: { "aria-label": "Deloaf classification override" }
+          });
+          select.setAttribute("id", "deloaf-classification-" + Math.random().toString(36).slice(2));
+          label.setAttribute("for", select.id);
+          for (const [value, optionLabel] of [
+            ["", "Automatic"],
+            ["attack", "Attack"],
+            ["attack / defence", "Attack / Defence"],
+            ["defence", "Defence"],
+            ["utility", "Utility"]
+          ]) {
+            const option = select.createEl("option", { text: optionLabel });
+            option.value = value;
+          }
+          select.value = String((spellCache.frontmatter || {}).deloaf_classification || "").toLowerCase();
+          select.onchange = async () => {
+            const selected = select.value;
+            await this.app.fileManager.processFrontMatter(spellFile, (fm) => {
+              if (selected) fm.deloaf_classification = selected;
+              else delete fm.deloaf_classification;
+            });
+            new Notice(`Deloaf classification for ${spellFile.basename}: ${selected ? select.options[select.selectedIndex].text : "Automatic"}`);
+          };
+        }
+      }
 
       const observer = new MutationObserver(() => tagDndSheetElements(el));
       observer.observe(el, { childList: true, subtree: true });
