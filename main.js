@@ -27552,7 +27552,11 @@ module.exports = class Dnd2024CharacterSheetPlugin extends Plugin {
       // Deloaf classification override directly in the rendered note.
       // The same frontmatter key is consumed by the shared Deloaf classifier
       // for both the spell list and action list, and by PDF export.
-      if (!el.querySelector(".deloaf-note-classification")) {
+      // Obsidian invokes Markdown post-processors once per rendered section,
+      // so guard against duplicates at the shared note-preview level.
+      const noteRoot = el.closest(".markdown-preview-sizer") ||
+        el.closest(".markdown-preview-view") || el.parentElement || el;
+      if (!noteRoot.querySelector(".deloaf-note-classification")) {
         const spellFile = this.app.vault.getAbstractFileByPath(ctx.sourcePath);
         const spellCache = spellFile && this.app.metadataCache.getFileCache(spellFile);
         const spellTags = spellCache ? getAllTags(spellCache) || [] : [];
