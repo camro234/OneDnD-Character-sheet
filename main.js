@@ -13519,7 +13519,8 @@ async function gatherDeloafData(app, mainFile) {
     const hit = atlasHitDC(s["Attack / Save"], spellStats);
     spellRows.push({
       sortLevel: lvl,
-      level: lvl === 50 ? "" : lvl === 0 ? "C" : String(lvl),
+      // Ritual marker is a Deloaf-export-only level suffix; do not alter vault spell notes.
+      level: lvl === 50 ? "" : lvl === 0 ? "C" : `${lvl}${ritual ? "*" : ""}`,
       category,
       name: `${category}: ${sf ? sf.basename : target.split("/").pop()}${details ? ` · ${details}` : ""}`,
       range: pick("Range / Area", "Range").replace(/\s*\(.*?\)\s*$/, ""),
@@ -13537,7 +13538,7 @@ async function gatherDeloafData(app, mainFile) {
         spellRows.push({
           ...last,
           sortLevel: u.level,
-          level: String(u.level),
+          level: `${u.level}${ritual ? "*" : ""}`,
           name: [`${last.category}: ${sf.basename} (upcast)`, details, u.effect && u.effect !== "\u2013" ? u.effect : ""].filter(Boolean).join(" · "),
         });
       }
