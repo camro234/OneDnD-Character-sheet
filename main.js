@@ -12889,6 +12889,35 @@ function findDdbMissingNotes(index, char) {
 // D&D Beyond stores per-character custom values separately from the spell/action
 // definitions. Keep the complete records keyed by valueId so notes and any
 // other custom values survive import and refresh without losing their metadata.
+// Collect D&D Beyond feature snippets that explicitly mention advantage or disadvantage.
+// Keep the original snippet text and feature identity so the Abilities companion
+// can show the rule without trying to infer or rewrite its mechanics.
+function ddbCharacterAdvantageSnippets(char) {
+  const out = [];
+  const seen = new Set();
+  const visit = (value, inheritedName, depth) => {
+    if (!value || typeof value !== "object" || depth > 14) return;
+    if (Array.isArray(value)) {
+      for (const child of value) visit(child, inheritedName, depth + 1);
+      return;
+    }
+    const def = value.definition && typeof value.definition === "object" ? value.definition : null;
+    const name = String(value.name || (def && def.name) || inheritedName || "").trim();
+    const candidates = [value.snippet, def && def.snippet];
+    for (const candidate of candidates) {
+      const snippet = String(candidate || "").replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim();
+      if (!snippet || !/\\badvantage\\b|\\bdisadvantage\\b/i.test(snippet)) continue;
+      const key = (name + "\\n" + snippet).toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ name: name || "D&D Beyond feature", snippet, source: String(value.category || value.entityType || (def && def.entityType) || "Feature") });
+    }
+    for (const child of Object.values(value)) visit(child, name, depth + 1);
+  };
+  visit(char, "", 0);
+  return out;
+}
+
 function ddbCharacterCustomValues(char) {
   const out = {};
   for (const row of (char && Array.isArray(char.characterValues) ? char.characterValues : [])) {
@@ -15599,6 +15628,20 @@ class SavesTracker extends MarkdownRenderChild {
       row.createEl("span", { cls: "stat-ability", text: s.ability });
       row.createEl("span", { cls: "stat-value", text: s.mod });
     });
+
+    // D&D Beyond feature snippets are displayed verbatim beneath saving throws.
+    // This is a dedicated managed field; manually maintained Abilities data is untouched.
+    const featureNotes = Array.isArray(fm.ddb_advantage_notes) ? fm.ddb_advantage_notes : [];
+    if (featureNotes.length) {
+      const notesWrap = el.createEl("div", { cls: "ddb-feature-notes" });
+      for (const note of featureNotes) {
+        if (!note || !note.snippet) continue;
+        const noteRow = notesWrap.createEl("div", { cls: "ddb-feature-note" });
+        const heading = [note.name, note.source].filter(Boolean).join(" · ");
+        if (heading) noteRow.createEl("div", { cls: "stat-name", text: heading });
+        noteRow.createEl("div", { cls: "stat-value", text: note.snippet });
+      }
+    }
   }
 }
 
@@ -23840,6 +23883,11 @@ async function buildDdbRefreshChanges(app, mainFile, snap) {
     if (added.length) add(profs, `${title}: add ${ddbListText(added)}`, true, { kind, op: "add", values: added });
     if (removed.length) add(profs, `${title}: remove ${ddbListText(removed)} (not on D&D Beyond)`, false, { kind, op: "remove", values: removed });
   };
+  const currentAdvantageNotes = Array.isArray(abFm.ddb_advantage_notes) ? abFm.ddb_advantage_notes : [];
+  const nextAdvantageNotes = Array.isArray(fd.ddbAdvantageNotes) ? fd.ddbAdvantageNotes : [];
+  if (!ddbSameJson(currentAdvantageNotes, nextAdvantageNotes)) {
+    add(profs, "Update D&D Beyond feature advantage/disadvantage snippets", true, { kind: "ddbAdvantageNotes", values: nextAdvantageNotes });
+  }
   listDiff("Languages", abFm.languages_list, fd.languages, "languages");
   listDiff("Special senses", abFm.special_senses_list, fd.specialSenses, "specialSenses");
   const curImported = mainFm.imported_proficiencies || {};
@@ -24006,12 +24054,13 @@ async function applyDdbRefreshChanges(app, mainFile, snap, picked, progress) {
 
   // ---- Abilities companion ----
   await step("Updating the sheet: abilities, saves and skills");
-  const abKinds = ["ab", "score", "save", "skill", "languages", "specialSenses"];
+  const abKinds = ["ab", "score", "save", "skill", "languages", "specialSenses", "ddbAdvantageNotes"];
   if (picked.some((c) => abKinds.includes(c.kind))) {
     const abFile = await ensureAbilitiesSubFile(app, mainFile);
     let abResult = null;
     await app.fileManager.processFrontMatter(abFile, (fm) => {
       for (const c of of("ab")) fm[c.key] = c.to;
+      if (of("ddbAdvantageNotes").length) fm.ddb_advantage_notes = of("ddbAdvantageNotes")[0].values;
       // Scores move by the difference, so saves / skills / passives /
       // Initiative follow along (and recorded item bonuses stay valid).
       for (const c of of("score")) shiftAbilityScore(fm, c.key, c.delta);
@@ -31376,6 +31425,7 @@ tags:
       languages,
       featureDraft,
       spellSelections: matchedSpellNames.length ? [{ spellNames: matchedSpellNames }] : [],
+      ddbAdvantageNotes: ddbCharacterAdvantageSnippets(char),
       ddbCustomValues: ddbCharacterCustomValues(char),
       ddbCustomTargets: ddbCharacterCustomValueTargets(char),
       gearItems,
@@ -31407,6 +31457,17 @@ tags:
       });
     } catch (e) {
       // Non-fatal.
+    }
+
+    // Store D&D Beyond feature snippets in the Abilities companion. Only this
+    // dedicated DDB-managed field is replaced on refresh; other notes remain intact.
+    try {
+      const abilitiesFile = await ensureAbilitiesSubFile(this.app, newFile);
+      await this.app.fileManager.processFrontMatter(abilitiesFile, (afm) => {
+        afm.ddb_advantage_notes = formData.ddbAdvantageNotes || [];
+      });
+    } catch (e) {
+      // Non-fatal: the rest of the character sheet remains usable.
     }
 
     // Keep D&D Beyond custom values (including spell/action notes) beside
