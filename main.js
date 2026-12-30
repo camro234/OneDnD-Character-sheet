@@ -12949,10 +12949,17 @@ function ddbCustomNoteForName(values, targets, name) {
   return parts.join("\n\n");
 }
 
-async function ddbApplyCustomValuesToNotes(app, values, targets) {
+async function ddbApplyCustomValuesToNotes(app, values, targets, previousTargets) {
   if (!app || !app.vault || typeof app.vault.process !== "function") return;
   const files = app.vault.getMarkdownFiles().filter((file) => !isTemplateNote(app, file));
   const wanted = new Map();
+  for (const [id, target] of Object.entries(previousTargets || {})) {
+    if (target && target.name) {
+      wanted.set(String(target.kind || "action") + ":" + String(target.name).toLowerCase(), {
+        name: target.name, kind: target.kind || "action", note: "",
+      });
+    }
+  }
   for (const [id, row] of Object.entries(values || {})) {
     const target = (targets || {})[id];
     if (!target || !target.name) continue;
@@ -12962,9 +12969,7 @@ async function ddbApplyCustomValuesToNotes(app, values, targets) {
       .filter((v, i, all) => all.indexOf(v) === i)
       .join("\n\n");
     wanted.set(String(target.kind || "action") + ":" + String(target.name).toLowerCase(), {
-      name: target.name,
-      kind: target.kind || "action",
-      note,
+      name: target.name, kind: target.kind || "action", note,
     });
   }
   const startMarker = "<!-- DDB CUSTOM NOTE START -->";
@@ -24170,7 +24175,7 @@ async function applyDdbRefreshChanges(app, mainFile, snap, picked, progress) {
         vfm.dndbeyond_custom_value_targets = targets;
       });
     }
-    await ddbApplyCustomValuesToNotes(app, values, targets);
+    await ddbApplyCustomValuesToNotes(app, values, targets, currentCustomTargets);
   }
 
   // Feature uses that follow the level (Rage, Lucky, ...) catch up.
