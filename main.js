@@ -13302,7 +13302,7 @@ function deloafCastingTime(t) {
 }
 
 // Everything the sheet shows, gathered once (same reading as the Atlas card).
-function gatherDeloafData(app, mainFile) {
+async function gatherDeloafData(app, mainFile) {
   const fmOf = (file) => (file && (app.metadataCache.getFileCache(file) || {}).frontmatter) || {};
   const companion = (kind) => fmOf(app.vault.getAbstractFileByPath(companionFilePath(app, mainFile, kind)));
   const A = buildAtlasCharacterFrontmatter(app, mainFile, {});
@@ -13329,6 +13329,18 @@ function gatherDeloafData(app, mainFile) {
     maxSlot = 0;
   }
   const spellFileOf = makeSpellFileResolver(app, mainFile.path);
+  const spellDescriptionCache = new Map();
+  const fullSpellDescription = async (file, frontmatter) => {
+    if (!file) return String(frontmatter && (frontmatter.Description || frontmatter.description) || "");
+    if (!spellDescriptionCache.has(file.path)) {
+      let body = "";
+      try { body = await app.vault.cachedRead(file); } catch (e) { body = ""; }
+      // Spell descriptions commonly live in the Markdown body, not YAML frontmatter.
+      body = String(body || "").replace(/^---\\s*\\r?\\n[\\s\\S]*?\\r?\\n---\\s*(?:\\r?\\n|$)/, "");
+      spellDescriptionCache.set(file.path, body);
+    }
+    return [frontmatter && (frontmatter.Description || frontmatter.description), spellDescriptionCache.get(file.path)].filter(Boolean).join(" ");
+  };
   const seenSpells = new Set();
   for (const link of spellsFm.spells || []) {
     const target = atlasLinkTarget(link);
@@ -13350,7 +13362,7 @@ function gatherDeloafData(app, mainFile) {
     const ritual = s.Ritual === true || /ritual/i.test(pick("Casting Time"));
     const details = [deloafCastingTime(pick("Casting Time", "casting_time")).replace(/\s*or Ritual$/i, ""), conc ? "Conc." : "", ritual ? "Ritual" : ""].filter(Boolean).join(" · ");
     const effectText = pick("Damage / Effect", "Damage/Effect");
-    const descriptionText = pick("Description", "description");
+    const descriptionText = await fullSpellDescription(sf, s);
     const category = classifyDeloafEffect({ attackText: s["Attack / Save"], description: descriptionText, effectText });
     const hit = atlasHitDC(s["Attack / Save"], spellStats);
     spellRows.push({
@@ -13398,13 +13410,15 @@ function gatherDeloafData(app, mainFile) {
   } catch (e) {
     console.error("D&D Character Sheet: Deloaf action spell lookup failed", e);
   }
-  const actionCategory = (raw, spellFm) => classifyDeloafEffect({
-    attackText: spellFm
-      ? [spellFm["Attack / Save"], spellFm["Atk/Save"], spellFm["Save DC"], spellFm.DC].find((v) => String(v || "").trim()) || ""
+  const actionCategory = async (raw, spell) => classifyDeloafEffect({
+    attackText: spell
+      ? [spell.fm["Attack / Save"], spell.fm["Atk/Save"], spell.fm["Save DC"], spell.fm.DC].find((v) => String(v || "").trim()) || ""
       : [raw && raw.hit, raw && raw.save_dc].find((v) => String(v || "").trim()) || "",
-    description: [raw && raw.description, spellFm && spellFm.Description, spellFm && spellFm.description].filter(Boolean).join(" "),
-    effectText: spellFm
-      ? [spellFm["Damage / Effect"], spellFm["Damage/Effect"], spellFm.Effect].filter(Boolean).join(" ")
+    description: spell
+      ? await fullSpellDescription(spell.file, spell.fm)
+      : [raw && raw.description].filter(Boolean).join(" "),
+    effectText: spell
+      ? [spell.fm["Damage / Effect"], spell.fm["Damage/Effect"], spell.fm.Effect].filter(Boolean).join(" ")
       : [raw && raw.damage, raw && raw.damage_type, raw && raw.effect].filter(Boolean).join(" "),
   });
   const actionCategoryOrder = { A: 0, AD: 1, D: 2, U: 3 };
@@ -13426,11 +13440,11 @@ function gatherDeloafData(app, mainFile) {
     }
     return actionSpellByName.get(cleanActionName(name).toLowerCase()) || null;
   };
-  const sortActionRows = (list) => {
+  const sortActionRows = async (list) => {
     for (const row of list) {
       const spell = findActionSpell(row.raw, row.name);
       row.spellLevel = spell ? Math.max(0, Math.min(9, Number(spellLevelOf(spell.fm, spell.file)) || 0)) : null;
-      row.category = actionCategory(row.raw, spell && spell.fm);
+      row.category = await actionCategory(row.raw, spell);
       row.sortName = cleanActionName(row.name);
       const levelLabel = row.spellLevel == null ? "" : row.spellLevel === 0 ? "SpC " : "Sp" + row.spellLevel + " ";
       row.name = levelLabel + row.category + ": " + row.sortName;
@@ -13463,9 +13477,9 @@ function gatherDeloafData(app, mainFile) {
     else if (t === "action") acts.action.push(row);
     else abilityRows.push({ sortLevel: 99, level: "", name: `${row.name}${row.uses ? ` (${row.uses})` : ""}`, range: row.range, atk: row.atk, source: castingClass, prepared: false });
   }
-  sortActionRows(acts.action);
-  sortActionRows(acts.bonus_action);
-  sortActionRows(acts.reaction);
+  await sortActionRows(acts.action);
+  await sortActionRows(acts.bonus_action);
+  await sortActionRows(acts.reaction);
   // Explicit "Display as attack" spell selections also belong in the
   // matching first-page action-economy list. The PDF previously read only
   // Actions.actions_list, so selected spells never reached these fields.
@@ -13505,9 +13519,9 @@ function gatherDeloafData(app, mainFile) {
   // Include any explicitly selected spell attacks in the same ordering pass
   // as the existing action rows; they may have been appended after the first
   // pass above.
-  sortActionRows(acts.action);
-  sortActionRows(acts.bonus_action);
-  sortActionRows(acts.reaction);
+  await sortActionRows(acts.action);
+  await sortActionRows(acts.bonus_action);
+  await sortActionRows(acts.reaction);
 
   // Names already represented in an action list or an ability row.
   // Used below to avoid adding the same limited-use feature twice.
@@ -17776,7 +17790,7 @@ class OverviewTracker extends MarkdownRenderChild {
 
   async buildDeloafPdf() {
     const file = this.mainFile;
-    const d = gatherDeloafData(this.app, file);
+    const d = await gatherDeloafData(this.app, file);
     const characterName = String(d.A.name || file.basename).trim() || file.basename;
     const isWizard = (d.classNames || []).some((name) => /^wizard$/i.test(String(name).trim()));
     const extended = isWizard || deloafNeedsExtended(d);
