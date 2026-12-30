@@ -13269,7 +13269,7 @@ function deloafUses(entry) {
 // One shared classifier for spell-list and action-list entries.
 // A = an attack roll/DC, or a non-utility/non-warding/non-buff damage/effect.
 // D = warding, buff, healing, or temporary hit points. Both = AD.
-function classifyDeloafEffect({ description = "", effectText = "" } = {}) {
+function classifyDeloafEffect({ attackText = "", description = "", effectText = "" } = {}) {
   const attackCategories = [
     "Acid", "Bludgeoning", "Cold", "Fire", "Force", "Lightning", "Necrotic",
     "Piercing", "Poison", "Psychic", "Radiant", "Slashing", "Thunder",
@@ -13283,10 +13283,12 @@ function classifyDeloafEffect({ description = "", effectText = "" } = {}) {
   const hasCategory = (categories) => categories.some((category) =>
     (" " + normalizedEffect + " ").includes(" " + category.toLowerCase() + " ")
   );
-  const hasAttack = hasCategory(attackCategories);
+  const attackValue = String(attackText || "").trim();
+  const hasAttackSave = !!attackValue && !/^(?:none|—|–|-|n\/a)$/i.test(attackValue);
+  const hasAttack = hasAttackSave || hasCategory(attackCategories);
   const desc = String(description || "");
   const hasDefence = hasCategory(defenceCategories) ||
-    /\bheal(?:s|ed|ing)?\b/i.test(desc) ||
+    /\bheal\w*\b/i.test(desc) ||
     /\btemporary hit points?\b/i.test(desc);
   return hasAttack && hasDefence ? "AD" : hasAttack ? "A" : hasDefence ? "D" : "U";
 }
@@ -13349,7 +13351,7 @@ function gatherDeloafData(app, mainFile) {
     const details = [deloafCastingTime(pick("Casting Time", "casting_time")).replace(/\s*or Ritual$/i, ""), conc ? "Conc." : "", ritual ? "Ritual" : ""].filter(Boolean).join(" · ");
     const effectText = pick("Damage / Effect", "Damage/Effect");
     const descriptionText = pick("Description", "description");
-    const category = classifyDeloafEffect({ description: descriptionText, effectText });
+    const category = classifyDeloafEffect({ attackText: s["Attack / Save"], description: descriptionText, effectText });
     const hit = atlasHitDC(s["Attack / Save"], spellStats);
     spellRows.push({
       sortLevel: lvl,
@@ -13397,6 +13399,9 @@ function gatherDeloafData(app, mainFile) {
     console.error("D&D Character Sheet: Deloaf action spell lookup failed", e);
   }
   const actionCategory = (raw, spellFm) => classifyDeloafEffect({
+    attackText: spellFm
+      ? [spellFm["Attack / Save"], spellFm["Atk/Save"], spellFm["Save DC"], spellFm.DC].find((v) => String(v || "").trim()) || ""
+      : [raw && raw.hit, raw && raw.save_dc].find((v) => String(v || "").trim()) || "",
     description: [raw && raw.description, spellFm && spellFm.Description, spellFm && spellFm.description].filter(Boolean).join(" "),
     effectText: spellFm
       ? [spellFm["Damage / Effect"], spellFm["Damage/Effect"], spellFm.Effect].filter(Boolean).join(" ")
