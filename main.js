@@ -13428,6 +13428,11 @@ function fillDeloafTemplate(template, values, shadedFields = []) {
     const da = /\/DA \(([^)]*)\)/.exec(o.text);
     let size = da ? parseFloat((/([\d.]+)\s+Tf/.exec(da[1]) || [])[1]) || 0 : 0;
     if (!size) size = Math.min(12, h * 0.7);
+    // The Resistances / Immunities / Vulnerabilities box also carries the
+    // named D&D Beyond advantage/disadvantage feature snippets. Its narrow
+    // area needs a deliberately smaller type size so the complete reminders
+    // remain readable without crowding the rest of the character sheet.
+    if (name === "resistances") size = 5;
     const q = parseInt((/\/Q (\d)/.exec(o.text) || [])[1] || "0", 10);
     const multiline = /\/Ff (\d+)/.test(o.text) && (parseInt(/\/Ff (\d+)/.exec(o.text)[1], 10) & 4096) !== 0;
     const pad = 1.5;
