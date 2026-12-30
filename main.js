@@ -24052,7 +24052,7 @@ async function applyDdbRefreshChanges(app, mainFile, snap, picked, progress) {
           : "---\\ncssclasses:\\n  - dnd-sheet\\nactions_list: []\\n---\\n"
       );
       await app.fileManager.processFrontMatter(valueFile, (vfm) => {
-        vfm.dndbeyond_custom_values = { ...(vfm.dndbeyond_custom_values || {}), ...values };
+        vfm.dndbeyond_custom_values = values;
       });
     }
   }
@@ -31271,7 +31271,7 @@ tags:
             : "---\\ncssclasses:\\n  - dnd-sheet\\nactions_list: []\\n---\\n"
         );
         await this.app.fileManager.processFrontMatter(valueFile, (vfm) => {
-          vfm.dndbeyond_custom_values = { ...(vfm.dndbeyond_custom_values || {}), ...values };
+          vfm.dndbeyond_custom_values = values;
         });
       }
     } catch (e) {
