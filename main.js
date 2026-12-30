@@ -12893,29 +12893,49 @@ function findDdbMissingNotes(index, char) {
 // Keep the original snippet text and feature identity so the Abilities companion
 // can show the rule without trying to infer or rewrite its mechanics.
 function ddbCharacterAdvantageSnippets(char) {
-  const out = [];
+  const collected = [];
   const seen = new Set();
-  const visit = (value, inheritedName, depth) => {
+  const abilityChoiceName = (name) => /^(strength|dexterity|constitution|intelligence|wisdom|charisma|str|dex|con|int|wis|cha)$/i.test(String(name || "").trim());
+  const visit = (value, inheritedName, inheritedSource, depth) => {
     if (!value || typeof value !== "object" || depth > 14) return;
     if (Array.isArray(value)) {
-      for (const child of value) visit(child, inheritedName, depth + 1);
+      for (const child of value) visit(child, inheritedName, inheritedSource, depth + 1);
       return;
     }
     const def = value.definition && typeof value.definition === "object" ? value.definition : null;
-    const name = String(value.name || (def && def.name) || inheritedName || "").trim();
-    const candidates = [value.snippet, def && def.snippet];
-    for (const candidate of candidates) {
+    const rawName = String(value.name || (def && def.name) || "").trim();
+    const ownSnippet = String(value.snippet || (def && def.snippet) || "");
+    // D&D Beyond represents some selected feature options as child records
+    // (for example, "Wisdom · Feature"). Their snippet is the personalised
+    // wording for the parent trait, not a separate feature. Keep the parent
+    // feature title and use the selected option's more specific snippet.
+    const isSelectedChoice = !!inheritedName && abilityChoiceName(rawName) &&
+      /\b(?:advantage|disadvantage)\b/i.test(ownSnippet);
+    const name = isSelectedChoice ? inheritedName : (rawName || inheritedName || "D&D Beyond feature");
+    const source = isSelectedChoice ? (inheritedSource || "Feature") :
+      String(value.category || value.entityType || (def && def.entityType) || inheritedSource || "Feature");
+    for (const candidate of [value.snippet, def && def.snippet]) {
       const snippet = String(candidate || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
       if (!snippet || !/\badvantage\b|\bdisadvantage\b/i.test(snippet)) continue;
       const key = (name + "\n" + snippet).toLowerCase();
       if (seen.has(key)) continue;
       seen.add(key);
-      out.push({ name: name || "D&D Beyond feature", snippet, source: String(value.category || value.entityType || (def && def.entityType) || "Feature") });
+      collected.push({ name, snippet, source });
     }
-    for (const child of Object.values(value)) visit(child, name, depth + 1);
+    const nextName = rawName && !abilityChoiceName(rawName) ? rawName : name;
+    for (const child of Object.values(value)) visit(child, nextName, source, depth + 1);
   };
-  visit(char, "", 0);
-  return out;
+  visit(char, "", "", 0);
+
+  // When the same feature supplies both a generic snippet and a selected
+  // option snippet, retain the personalised wording under the original title.
+  const byFeature = new Map();
+  for (const row of collected) {
+    const key = (row.name + "\n" + row.source).toLowerCase();
+    const current = byFeature.get(key);
+    if (!current || row.snippet.length > current.snippet.length) byFeature.set(key, row);
+  }
+  return Array.from(byFeature.values());
 }
 
 function ddbCharacterCustomValues(char) {
