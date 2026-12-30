@@ -12946,7 +12946,7 @@ function ddbCustomNoteForName(values, targets, name) {
       if (text && !parts.includes(text)) parts.push(text);
     }
   }
-  return parts.join("\\n\\n");
+  return parts.join("\n\n");
 }
 
 async function ddbApplyCustomValuesToNotes(app, values, targets) {
@@ -12990,14 +12990,6 @@ async function ddbApplyCustomValuesToNotes(app, values, targets) {
     });
   }
 }
-function ddbCharacterSpells(char) {")}\\\\r?\\\\n[\\\\s\\\\S]*?(?=\\\\r?\\\\n#{1,2}\\\\s|$)`, "i");
-      let next = String(content || "").replace(section, "").replace(/\\\\s+$/, "");
-      if (target.note) next += `${next ? "\\\\n\\\\n" : ""}${heading}\\\\n\\\\n${target.note}`;
-      return next + (next ? "\\\\n" : "");
-    });
-  }
-}
-
 function ddbCharacterSpells(char) {
   const list = [];
   if (char && Array.isArray(char.classSpells)) for (const cs of char.classSpells) for (const sp of (cs && cs.spells) || []) list.push(sp);
