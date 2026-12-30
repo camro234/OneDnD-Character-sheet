@@ -4589,3 +4589,26 @@
 /* Conditions tab: Active Effects (used potions...) */
 .dnd-sheet .dnd-effects-head { font-weight: 700; margin: 8px 0 2px; color: var(--dnd-accent); }
 .dnd-sheet .dnd-effect-row .condition-desc { flex: 1 1 auto; }
+
+
+/* Per-spell Deloaf classification override shown in rendered spell notes. */
+.deloaf-note-classification {
+  display: flex;
+  align-items: center;
+  gap: 0.65em;
+  flex-wrap: wrap;
+  margin: 1.25em 0 0.5em;
+  padding: 0.65em 0.8em;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+}
+.deloaf-note-classification-label {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  font-weight: 600;
+}
+.deloaf-note-classification .deloaf-classification-select {
+  min-width: 11em;
+  max-width: 100%;
+}
