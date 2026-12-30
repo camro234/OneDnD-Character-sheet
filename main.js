@@ -13607,6 +13607,24 @@ async function gatherDeloafData(app, mainFile) {
     });
   };
 
+  // D&D Beyond custom values are stored in both companion frontmatters.
+  // Resolve them here so the Deloaf Damage/Type cells can carry the custom
+  // note alongside the normal damage/effect text.
+  const customValues = {
+    ...(spellsFm.dndbeyond_custom_values || {}),
+    ...(actionsFm.dndbeyond_custom_values || {}),
+  };
+  const customTargets = {
+    ...(spellsFm.dndbeyond_custom_value_targets || {}),
+    ...(actionsFm.dndbeyond_custom_value_targets || {}),
+  };
+  const customNoteForAction = (name) =>
+    ddbCustomNoteForName(customValues, customTargets, cleanActionName(name));
+  const appendCustomNote = (damage, name) => {
+    const note = customNoteForAction(name);
+    return [String(damage || "").trim(), note].filter(Boolean).join(" · ");
+  };
+
   // Actions are grouped by their action-economy type first. Within each
   // section, non-spell actions precede spells; spells are ordered cantrip,
   // level 1..9, then A / AD / D / U and alphabetically by name.
@@ -13619,7 +13637,10 @@ async function gatherDeloafData(app, mainFile) {
       name: String(a.name).trim(),
       range: String(a.range || "").trim(),
       atk: deloafSigned(a.hit) || (a.save_dc ? `DC ${a.save_dc}` : ""),
-      damage: [String(a.damage || "").trim() === "0" ? "" : String(a.damage || "").trim(), String(a.damage_type || "").trim()].filter(Boolean).join(" "),
+      damage: appendCustomNote(
+        [String(a.damage || "").trim() === "0" ? "" : String(a.damage || "").trim(), String(a.damage_type || "").trim()].filter(Boolean).join(" "),
+        a.name
+      ),
       uses: deloafUses(a),
       raw: a,
     };
@@ -13659,7 +13680,10 @@ async function gatherDeloafData(app, mainFile) {
         name: spellLevel > 0 ? `Sp${spellLevel}: ${p.file.basename}` : p.file.basename,
         range: shortRangeText(p.fm["Range / Area"] || p.fm.Range || ""),
         atk: hit === "–" ? "" : hit,
-        damage: effect ? [effect.formula, effect.rest].filter(Boolean).join(" ") : rawEffect,
+        damage: appendCustomNote(
+          effect ? [effect.formula, effect.rest].filter(Boolean).join(" ") : rawEffect,
+          p.file.basename
+        ),
         uses: "",
         raw: p.fm,
       });
