@@ -23720,7 +23720,12 @@ async function buildDdbRefreshChanges(app, mainFile, snap) {
   if (JSON.stringify(currentCustomValues) !== JSON.stringify(ddbCustomValues || {}) ||
       JSON.stringify(currentCustomTargets) !== JSON.stringify(ddbCustomTargets || {})) {
     const custom = group("D&D Beyond custom notes");
-    add(custom, "Update custom values for spells and actions", true, { kind: "ddbCustomValues", values: ddbCustomValues || {}, targets: ddbCustomTargets || {} });
+    add(custom, "Update custom values for spells and actions", true, {
+      kind: "ddbCustomValues",
+      values: ddbCustomValues || {},
+      targets: ddbCustomTargets || {},
+      previousTargets: currentCustomTargets,
+    });
   }
 
   // ---- Character basics (main note) ----
@@ -24175,7 +24180,7 @@ async function applyDdbRefreshChanges(app, mainFile, snap, picked, progress) {
         vfm.dndbeyond_custom_value_targets = targets;
       });
     }
-    await ddbApplyCustomValuesToNotes(app, values, targets, currentCustomTargets);
+    await ddbApplyCustomValuesToNotes(app, values, targets, of("ddbCustomValues")[0].previousTargets || {});
   }
 
   // Feature uses that follow the level (Rage, Lucky, ...) catch up.
