@@ -12909,9 +12909,9 @@ function ddbCharacterCustomValues(char) {
 function ddbCharacterCustomValueTargets(char) {
   const targets = {};
   const seen = new Set();
-  const add = (id, name) => {
+  const add = (id, name, kind) => {
     if (id == null || !String(name || "").trim()) return;
-    targets[String(id)] = { name: String(name).trim() };
+    targets[String(id)] = { name: String(name).trim(), kind: kind || "action" };
   };
   const visit = (value, depth) => {
     if (!value || typeof value !== "object" || depth > 12 || seen.has(value)) return;
@@ -12922,10 +12922,11 @@ function ddbCharacterCustomValueTargets(char) {
     }
     const definition = value.definition && typeof value.definition === "object" ? value.definition : null;
     const name = value.name || (definition && definition.name);
+    const kind = definition && definition.level != null ? "spell" : "action";
     if (name) {
-      add(value.id, name);
-      add(value.definitionId, name);
-      if (definition) add(definition.id, definition.name || name);
+      add(value.id, name, kind);
+      add(value.definitionId, name, kind);
+      if (definition) add(definition.id, definition.name || name, kind);
     }
     for (const child of Object.values(value)) visit(child, depth + 1);
   };
@@ -12945,7 +12946,40 @@ function ddbCustomNoteForName(values, targets, name) {
       if (text && !parts.includes(text)) parts.push(text);
     }
   }
-  return parts.join("\n\n");
+  return parts.join("\\n\\n");
+}
+
+async function ddbApplyCustomValuesToNotes(app, values, targets) {
+  if (!app || !app.vault || typeof app.vault.process !== "function") return;
+  const files = app.vault.getMarkdownFiles().filter((file) => !isTemplateNote(app, file));
+  const wanted = new Map();
+  for (const [id, row] of Object.entries(values || {})) {
+    const target = (targets || {})[id];
+    if (!target || !target.name) continue;
+    const note = [row && row.value, row && row.notes]
+      .map((v) => String(v == null ? "" : v).trim())
+      .filter(Boolean)
+      .filter((v, i, all) => all.indexOf(v) === i)
+      .join("\\n\\n");
+    wanted.set(`${target.kind || "action"}:${String(target.name).toLowerCase()}`, { name: target.name, kind: target.kind || "action", note });
+  }
+  for (const target of wanted.values()) {
+    const matches = files.filter((file) => file.basename.toLowerCase() === String(target.name).toLowerCase());
+    if (!matches.length) continue;
+    const file = target.kind === "spell"
+      ? matches.find((candidate) => hasSpellTag(getAllTags(app.metadataCache.getFileCache(candidate)) || [])) || matches[0]
+      : matches[0];
+    await app.vault.process(file, (content) => {
+      const heading = "## D&D Beyond Custom Note";
+      const section = new RegExp(`(?:\\\\r?\\\\n)*${heading.replace(/[.*+?^${}()|[\\\\]\\\\]/g, "\\\\  return parts.join("\n\n");
+}
+
+function ddbCharacterSpells(char) {")}\\\\r?\\\\n[\\\\s\\\\S]*?(?=\\\\r?\\\\n#{1,2}\\\\s|$)`, "i");
+      let next = String(content || "").replace(section, "").replace(/\\\\s+$/, "");
+      if (target.note) next += `${next ? "\\\\n\\\\n" : ""}${heading}\\\\n\\\\n${target.note}`;
+      return next + (next ? "\\\\n" : "");
+    });
+  }
 }
 
 function ddbCharacterSpells(char) {
@@ -24128,6 +24162,7 @@ async function applyDdbRefreshChanges(app, mainFile, snap, picked, progress) {
         vfm.dndbeyond_custom_value_targets = targets;
       });
     }
+    await ddbApplyCustomValuesToNotes(app, values, targets);
   }
 
   // Feature uses that follow the level (Rage, Lucky, ...) catch up.
@@ -31349,6 +31384,7 @@ tags:
           vfm.dndbeyond_custom_value_targets = formData.ddbCustomTargets || {};
         });
       }
+      await ddbApplyCustomValuesToNotes(this.app, values, formData.ddbCustomTargets || {});
     } catch (e) {
       // Non-fatal: the character sheet remains usable if a companion is absent.
     }
