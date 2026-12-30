@@ -12907,11 +12907,11 @@ function ddbCharacterAdvantageSnippets(char) {
     for (const row of sourceRows) {
       if (!row || row.componentId == null || !row.definition) continue;
       const selected = row.definition;
-      const description = ddbStripHtml(selected.description || "").replace(/\s+/g, " ").trim();
-      if (!description || !/\b(?:advantage|disadvantage)\b/i.test(description)) continue;
+      const snippet = String(selected.snippet || "");
+      if (!snippet || !/\b(?:advantage|disadvantage)\b/i.test(snippet)) continue;
       selectedOptionsByFeatureId.set(String(row.componentId), {
         label: String(selected.name || "").trim(),
-        description,
+        snippet,
         id: selected.id == null ? null : String(selected.id),
       });
     }
@@ -12941,7 +12941,7 @@ function ddbCharacterAdvantageSnippets(char) {
       ? [selected.snippet]
       : [value.snippet, def && def.snippet];
     for (const candidate of candidates) {
-      const snippet = String(candidate || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+      const snippet = String(candidate || "").trim();
       if (!snippet || !/\badvantage\b|\bdisadvantage\b/i.test(snippet)) continue;
       const key = (name + "\n" + snippet).toLowerCase();
       if (seen.has(key)) continue;
