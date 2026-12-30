@@ -12866,6 +12866,28 @@ function findDdbMissingNotes(index, char) {
   return out;
 }
 
+// D&D Beyond stores per-character custom values separately from the spell/action
+// definitions. Keep the complete records keyed by valueId so notes and any
+// other custom values survive import and refresh without losing their metadata.
+function ddbCharacterCustomValues(char) {
+  const out = {};
+  for (const row of (char && Array.isArray(char.characterValues) ? char.characterValues : [])) {
+    if (!row || row.valueId == null) continue;
+    const key = String(row.valueId);
+    if (!key) continue;
+    out[key] = {
+      typeId: row.typeId ?? null,
+      value: row.value ?? "",
+      notes: row.notes ?? null,
+      valueId: key,
+      valueTypeId: row.valueTypeId ?? null,
+      contextId: row.contextId ?? null,
+      contextTypeId: row.contextTypeId ?? null,
+    };
+  }
+  return out;
+}
+
 function ddbCharacterSpells(char) {
   const list = [];
   if (char && Array.isArray(char.classSpells)) for (const cs of char.classSpells) for (const sp of (cs && cs.spells) || []) list.push(sp);
@@ -23573,6 +23595,19 @@ async function buildDdbRefreshChanges(app, mainFile, snap) {
   let seq = 0;
   const add = (g, label, checked, data) => g.items.push({ id: `c${seq++}`, label, checked, ...data });
 
+  // ---- D&D Beyond custom values (spell/action notes and other values) ----
+  const ddbCustomValues = (snap && snap.ddbCustomValues) || (fd && fd.ddbCustomValues) || ddbCharacterCustomValues(snap && snap.char);
+  const currentCustomValues = {
+    ...(spellFm.dndbeyond_custom_values || {}),
+    ...(app.vault.getAbstractFileByPath(companionFilePath(app, mainFile, "Actions"))
+      ? read(app.vault.getAbstractFileByPath(companionFilePath(app, mainFile, "Actions"))).dndbeyond_custom_values || {}
+      : {}),
+  };
+  if (JSON.stringify(currentCustomValues) !== JSON.stringify(ddbCustomValues || {})) {
+    const custom = group("D&D Beyond custom notes");
+    add(custom, "Update custom values for spells and actions", true, { kind: "ddbCustomValues", values: ddbCustomValues || {} });
+  }
+
   // ---- Character basics (main note) ----
   const basics = group("Character");
   const mainField = (key, label, to) => {
@@ -24004,6 +24039,22 @@ async function applyDdbRefreshChanges(app, mainFile, snap, picked, progress) {
       for (const c of of("defAdd")) if (!list.some((d) => same(d, c.def))) list.push(c.def);
       dfm.defenses_active = list;
     });
+  }
+
+  // ---- D&D Beyond custom values ----
+  if (of("ddbCustomValues").length) {
+    const values = of("ddbCustomValues")[0].values || {};
+    for (const companion of ["Spells", "Actions"]) {
+      const valueFile = await ensureCharacterFile(
+        app, mainFile, companion,
+        companion === "Spells"
+          ? "---\\ncssclasses:\\n  - dnd-sheet\\nspells: []\\n---\\n"
+          : "---\\ncssclasses:\\n  - dnd-sheet\\nactions_list: []\\n---\\n"
+      );
+      await app.fileManager.processFrontMatter(valueFile, (vfm) => {
+        vfm.dndbeyond_custom_values = { ...(vfm.dndbeyond_custom_values || {}), ...values };
+      });
+    }
   }
 
   // Feature uses that follow the level (Rage, Lucky, ...) catch up.
@@ -31175,11 +31226,12 @@ tags:
       languages,
       featureDraft,
       spellSelections: matchedSpellNames.length ? [{ spellNames: matchedSpellNames }] : [],
+      ddbCustomValues: ddbCharacterCustomValues(char),
       gearItems,
     };
 
     if (opts && opts.snapshotOnly) {
-      return { char, formData, allMods, importedProficiencies, equippedFlags, unmatchedSpells, missingNotes, creatureEntries };
+      return { char, formData, allMods, importedProficiencies, equippedFlags, unmatchedSpells, missingNotes, creatureEntries, ddbCustomValues: formData.ddbCustomValues };
     }
 
     let newFile;
@@ -31204,6 +31256,26 @@ tags:
       });
     } catch (e) {
       // Non-fatal.
+    }
+
+    // Keep D&D Beyond custom values (including spell/action notes) beside
+    // the companion data. The records are keyed by valueId, which is the
+    // same identifier used by D&D Beyond to associate a value with its target.
+    try {
+      const values = formData.ddbCustomValues || {};
+      for (const companion of ["Spells", "Actions"]) {
+        const valueFile = await ensureCharacterFile(
+          this.app, newFile, companion,
+          companion === "Spells"
+            ? "---\\ncssclasses:\\n  - dnd-sheet\\nspells: []\\n---\\n"
+            : "---\\ncssclasses:\\n  - dnd-sheet\\nactions_list: []\\n---\\n"
+        );
+        await this.app.fileManager.processFrontMatter(valueFile, (vfm) => {
+          vfm.dndbeyond_custom_values = { ...(vfm.dndbeyond_custom_values || {}), ...values };
+        });
+      }
+    } catch (e) {
+      // Non-fatal: the character sheet remains usable if a companion is absent.
     }
 
     // Equip whatever D&D Beyond had equipped, then resync Actions/AC from
