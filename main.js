@@ -26189,7 +26189,13 @@ function buildAtlasCharacterFrontmatter(app, mainFile, opts) {
 
   const defenses = (defensesFm.defenses_active || []).filter((d) => d && d.name);
   const defensesOf = (re) => defenses.filter((d) => re.test(String(d.type || ""))).map((d) => atlasText(d.name)).join(", ");
-  set("damage_resistances", defensesOf(/resist/i));
+  // D&D Beyond feature rules belong in the Deloaf defenses block as named
+  // reminders. Keep the source title and exact imported snippet wording.
+  const featureRuleNotes = (abFm.ddb_advantage_notes || [])
+    .filter((note) => note && note.name && note.snippet)
+    .map((note) => `${atlasText(note.name)}: ${String(note.snippet).trim()}`);
+  const resistanceText = [defensesOf(/resist/i), ...featureRuleNotes].filter(Boolean).join("\n");
+  set("damage_resistances", resistanceText);
   set("damage_immunities", defenses.filter((d) => /immun/i.test(String(d.type || "")) && !/condition/i.test(String(d.type || ""))).map((d) => atlasText(d.name)).join(", "));
   set("damage_vulnerabilities", defensesOf(/vulner/i));
   set("condition_immunities", defensesOf(/condition/i));
