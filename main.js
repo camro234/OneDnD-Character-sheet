@@ -12895,7 +12895,28 @@ function findDdbMissingNotes(index, char) {
 function ddbCharacterAdvantageSnippets(char) {
   const collected = [];
   const seen = new Set();
-  const abilityChoiceName = (name) => /^(strength|dexterity|constitution|intelligence|wisdom|charisma|str|dex|con|int|wis|cha)$/i.test(String(name || "").trim());
+  // D&D Beyond links a selected option to its owning feature explicitly:
+  // options.<source>[] contains { componentId, definition }. componentId is
+  // the parent feature definition ID (e.g. 15645747 for Magical Fortification),
+  // while definition is the selected option (e.g. 4647772 / Wisdom).
+  const selectedOptionsByFeatureId = new Map();
+  const optionSources = char && char.options && typeof char.options === "object"
+    ? Object.values(char.options) : [];
+  for (const sourceRows of optionSources) {
+    if (!Array.isArray(sourceRows)) continue;
+    for (const row of sourceRows) {
+      if (!row || row.componentId == null || !row.definition) continue;
+      const selected = row.definition;
+      const description = ddbStripHtml(selected.description || "").replace(/\\s+/g, " ").trim();
+      if (!description || !/\\b(?:advantage|disadvantage)\\b/i.test(description)) continue;
+      selectedOptionsByFeatureId.set(String(row.componentId), {
+        label: String(selected.name || "").trim(),
+        description,
+        id: selected.id == null ? null : String(selected.id),
+      });
+    }
+  }
+
   const visit = (value, inheritedName, inheritedSource, depth) => {
     if (!value || typeof value !== "object" || depth > 14) return;
     if (Array.isArray(value)) {
@@ -12904,38 +12925,45 @@ function ddbCharacterAdvantageSnippets(char) {
     }
     const def = value.definition && typeof value.definition === "object" ? value.definition : null;
     const rawName = String(value.name || (def && def.name) || "").trim();
-    const ownSnippet = String(value.snippet || (def && def.snippet) || "");
-    // D&D Beyond represents some selected feature options as child records
-    // (for example, "Wisdom · Feature"). Their snippet is the personalised
-    // wording for the parent trait, not a separate feature. Keep the parent
-    // feature title and use the selected option's more specific snippet.
-    const isSelectedChoice = !!inheritedName && abilityChoiceName(rawName) &&
-      /\b(?:advantage|disadvantage)\b/i.test(ownSnippet);
-    const name = isSelectedChoice ? inheritedName : (rawName || inheritedName || "D&D Beyond feature");
-    const source = isSelectedChoice ? (inheritedSource || "Feature") :
-      String(value.category || value.entityType || (def && def.entityType) || inheritedSource || "Feature");
-    for (const candidate of [value.snippet, def && def.snippet]) {
-      const snippet = String(candidate || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
-      if (!snippet || !/\badvantage\b|\bdisadvantage\b/i.test(snippet)) continue;
-      const key = (name + "\n" + snippet).toLowerCase();
+    const name = rawName || inheritedName || "D&D Beyond feature";
+    const source = String(value.category || value.entityType || (def && def.entityType) || inheritedSource || "Feature");
+    const featureId = def && def.id != null ? String(def.id) : (value.id != null ? String(value.id) : "");
+    const selected = featureId ? selectedOptionsByFeatureId.get(featureId) : null;
+
+    // Prefer the selected option's full, personalised text for its parent
+    // feature. Do not separately walk char.options: those records are choices,
+    // not independent features, and otherwise create entries such as
+    // "Wisdom · Feature" / "Parts · Feature".
+    const candidates = selected
+      ? [selected.description]
+      : [value.snippet, def && def.snippet];
+    for (const candidate of candidates) {
+      const snippet = String(candidate || "").replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim();
+      if (!snippet || !/\\badvantage\\b|\\bdisadvantage\\b/i.test(snippet)) continue;
+      const key = (name + "\\n" + snippet).toLowerCase();
       if (seen.has(key)) continue;
       seen.add(key);
-      collected.push({ name, snippet, source });
+      collected.push({ name, snippet, source, selectedOption: !!selected, selectedOptionName: selected ? selected.label : "" });
     }
-    const nextName = rawName && !abilityChoiceName(rawName) ? rawName : name;
-    for (const child of Object.values(value)) visit(child, nextName, source, depth + 1);
+    for (const [key, child] of Object.entries(value)) {
+      if (value === char && key === "options") continue;
+      visit(child, name, source, depth + 1);
+    }
   };
   visit(char, "", "", 0);
 
-  // When the same feature supplies both a generic snippet and a selected
-  // option snippet, retain the personalised wording under the original title.
+  // Keep one entry per feature/source. A selected option always wins over
+  // the generic feature snippet; otherwise retain the most useful wording.
   const byFeature = new Map();
   for (const row of collected) {
-    const key = (row.name + "\n" + row.source).toLowerCase();
+    const key = (row.name + "\\n" + row.source).toLowerCase();
     const current = byFeature.get(key);
-    if (!current || row.snippet.length > current.snippet.length) byFeature.set(key, row);
+    if (!current || (row.selectedOption && !current.selectedOption) ||
+        (row.selectedOption === current.selectedOption && row.snippet.length > current.snippet.length)) {
+      byFeature.set(key, row);
+    }
   }
-  return Array.from(byFeature.values());
+  return Array.from(byFeature.values()).map(({ selectedOption, selectedOptionName, ...row }) => row);
 }
 
 function ddbCharacterCustomValues(char) {
