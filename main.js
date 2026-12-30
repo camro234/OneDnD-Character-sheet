@@ -12934,11 +12934,11 @@ function ddbCharacterAdvantageSnippets(char) {
     // feature. Do not separately walk char.options: those records are choices,
     // not independent features, and otherwise create entries such as
     // "Wisdom · Feature" / "Parts · Feature".
-    // Keep D&D Beyond's concise feature snippet, not the selected
-    // option's full description. Personalise the snippet's ability reference.
+    // The feature supplies the title; the linked selected option supplies
+    // the snippet. Use the option's snippet verbatim rather than editing the
+    // parent's generic snippet or substituting the option's full description.
     const candidates = selected
-      ? [String(value.snippet || (def && def.snippet) || "")
-          .replace(/that ability score/gi, selected.label || "that ability score")]
+      ? [selected.snippet]
       : [value.snippet, def && def.snippet];
     for (const candidate of candidates) {
       const snippet = String(candidate || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
