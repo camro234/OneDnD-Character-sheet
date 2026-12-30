@@ -11576,7 +11576,6 @@ class SpellsTracker extends MarkdownRenderChild {
       for (const h of ["Time", "Range", "Hit/DC", "Effect"]) {
         headerStatsWrap.createEl("span", { text: h });
       }
-      header.createEl("span", { text: "Classification" });
       header.createEl("span", { text: "Display as attack" });
       header.createEl("span", { text: "" });
       header.createEl("span", { text: "" });
@@ -11597,7 +11596,7 @@ class SpellsTracker extends MarkdownRenderChild {
         });
         if (entry.isUpcast) nameSpan.createEl("span", { cls: "spell-upcast-tag", text: " \u2191" });
         if (!entry.isUpcast) {
-          const classificationSelect = row.createEl("select", { cls: "deloaf-classification-select", attr: { "aria-label": "Deloaf classification override" } });
+          const classificationSelect = nameSpan.createEl("select", { cls: "deloaf-classification-select", attr: { "aria-label": "Deloaf classification override" } });
           for (const [value, label] of [["", "Automatic"], ["attack", "Attack"], ["attack / defence", "Attack / Defence"], ["defence", "Defence"], ["utility", "Utility"]]) {
             const option = classificationSelect.createEl("option", { text: label });
             option.value = value;
