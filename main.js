@@ -10670,7 +10670,9 @@ class ActionsTracker extends MarkdownRenderChild {
             attr: { "data-link-tags": pTags.map((t) => t.replace(/^#/, "")).join(" ") },
           });
           const lvl = spellLevelOf(p.fm, p.file) ?? 0;
-          const tagBits = [lvl === 0 ? "Cantrip" : `Level ${lvl}`];
+          const isRitual = p.fm.Ritual === true || String(p.fm.Ritual || "").toLowerCase() === "true" ||
+            /ritual/i.test(String(p.fm["Casting Time"] || p.fm["Casting time"] || p.fm.casting_time || ""));
+          const tagBits = [lvl === 0 ? "Cantrip" : `Level ${lvl}${isRitual ? "*" : ""}`];
           if (p.fm["Concentration"]) tagBits.push("Concentration");
           row.createEl("span", { cls: "action-stat action-spell-tag", text: tagBits.join(" · ") });
         }
