@@ -13827,7 +13827,9 @@ function buildDeloafFieldValues(d, extended) {
   // actions / bonus actions / reactions (extra ones move to Spells & Abilities)
   const overflow = [];
   for (const [prefix, list, max] of [["action", d.acts.action, L.actions], ["bonus_action", d.acts.bonus_action, L.bonus], ["reaction", d.acts.reaction, L.reactions]]) {
-    list.forEach((r, i) => {
+    // Unarmed Strike is represented separately by the physicality fields on
+    // the Deloaf sheet; never duplicate it in the exported action rows.
+    list.filter((r) => !/unarmed\s+strike/i.test(String((r && r.name) || ""))).forEach((r, i) => {
       if (i >= max) {
         overflow.push({ sortLevel: 99, level: "", name: `${r.name}${r.damage ? ` · ${r.damage}` : ""}`, range: r.range, atk: r.atk, source: "", prepared: false });
         return;
