@@ -24048,8 +24048,18 @@ async function applyDdbRefreshChanges(app, mainFile, snap, picked, progress) {
       const valueFile = await ensureCharacterFile(
         app, mainFile, companion,
         companion === "Spells"
-          ? "---\\ncssclasses:\\n  - dnd-sheet\\nspells: []\\n---\\n"
-          : "---\\ncssclasses:\\n  - dnd-sheet\\nactions_list: []\\n---\\n"
+          ? "---
+cssclasses:
+  - dnd-sheet
+spells: []
+---
+"
+          : "---
+cssclasses:
+  - dnd-sheet
+actions_list: []
+---
+"
       );
       await app.fileManager.processFrontMatter(valueFile, (vfm) => {
         vfm.dndbeyond_custom_values = values;
@@ -31267,8 +31277,18 @@ tags:
         const valueFile = await ensureCharacterFile(
           this.app, newFile, companion,
           companion === "Spells"
-            ? "---\\ncssclasses:\\n  - dnd-sheet\\nspells: []\\n---\\n"
-            : "---\\ncssclasses:\\n  - dnd-sheet\\nactions_list: []\\n---\\n"
+            ? "---
+cssclasses:
+  - dnd-sheet
+spells: []
+---
+"
+            : "---
+cssclasses:
+  - dnd-sheet
+actions_list: []
+---
+"
         );
         await this.app.fileManager.processFrontMatter(valueFile, (vfm) => {
           vfm.dndbeyond_custom_values = values;
