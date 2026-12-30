@@ -12907,8 +12907,8 @@ function ddbCharacterAdvantageSnippets(char) {
     for (const row of sourceRows) {
       if (!row || row.componentId == null || !row.definition) continue;
       const selected = row.definition;
-      const description = ddbStripHtml(selected.description || "").replace(/\\s+/g, " ").trim();
-      if (!description || !/\\b(?:advantage|disadvantage)\\b/i.test(description)) continue;
+      const description = ddbStripHtml(selected.description || "").replace(/\s+/g, " ").trim();
+      if (!description || !/\b(?:advantage|disadvantage)\b/i.test(description)) continue;
       selectedOptionsByFeatureId.set(String(row.componentId), {
         label: String(selected.name || "").trim(),
         description,
@@ -12938,9 +12938,9 @@ function ddbCharacterAdvantageSnippets(char) {
       ? [selected.description]
       : [value.snippet, def && def.snippet];
     for (const candidate of candidates) {
-      const snippet = String(candidate || "").replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim();
-      if (!snippet || !/\\badvantage\\b|\\bdisadvantage\\b/i.test(snippet)) continue;
-      const key = (name + "\\n" + snippet).toLowerCase();
+      const snippet = String(candidate || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+      if (!snippet || !/\badvantage\b|\bdisadvantage\b/i.test(snippet)) continue;
+      const key = (name + "\n" + snippet).toLowerCase();
       if (seen.has(key)) continue;
       seen.add(key);
       collected.push({ name, snippet, source, selectedOption: !!selected, selectedOptionName: selected ? selected.label : "" });
@@ -12956,7 +12956,7 @@ function ddbCharacterAdvantageSnippets(char) {
   // the generic feature snippet; otherwise retain the most useful wording.
   const byFeature = new Map();
   for (const row of collected) {
-    const key = (row.name + "\\n" + row.source).toLowerCase();
+    const key = (row.name + "\n" + row.source).toLowerCase();
     const current = byFeature.get(key);
     if (!current || (row.selectedOption && !current.selectedOption) ||
         (row.selectedOption === current.selectedOption && row.snippet.length > current.snippet.length)) {
