@@ -11609,7 +11609,11 @@ class SpellsTracker extends MarkdownRenderChild {
             spellFm.dndbeyond_custom_value_targets || {},
             p.file.basename
           );
-          if (customNote) nameSpan.createEl("div", { cls: "ddb-custom-note", text: customNote });
+          if (customNote) {
+            nameSpan.style.whiteSpace = "normal";
+            nameSpan.style.overflow = "visible";
+            nameSpan.createEl("span", { cls: "ddb-custom-note", text: customNote });
+          }
           const classificationSelect = nameSpan.createEl("select", { cls: "deloaf-classification-select", attr: { "aria-label": "Deloaf classification override" } });
           for (const [value, label] of [["", "Automatic"], ["attack", "Attack"], ["attack / defence", "Attack / Defence"], ["defence", "Defence"], ["utility", "Utility"]]) {
             const option = classificationSelect.createEl("option", { text: label });
