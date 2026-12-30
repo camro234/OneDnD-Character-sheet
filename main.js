@@ -12905,9 +12905,9 @@ function ddbCharacterAdvantageSnippets(char) {
     const name = String(value.name || (def && def.name) || inheritedName || "").trim();
     const candidates = [value.snippet, def && def.snippet];
     for (const candidate of candidates) {
-      const snippet = String(candidate || "").replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim();
-      if (!snippet || !/\\badvantage\\b|\\bdisadvantage\\b/i.test(snippet)) continue;
-      const key = (name + "\\n" + snippet).toLowerCase();
+      const snippet = String(candidate || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+      if (!snippet || !/\badvantage\b|\bdisadvantage\b/i.test(snippet)) continue;
+      const key = (name + "\n" + snippet).toLowerCase();
       if (seen.has(key)) continue;
       seen.add(key);
       out.push({ name: name || "D&D Beyond feature", snippet, source: String(value.category || value.entityType || (def && def.entityType) || "Feature") });
