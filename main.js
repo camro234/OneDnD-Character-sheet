@@ -12960,9 +12960,15 @@ async function ddbApplyCustomValuesToNotes(app, values, targets) {
       .map((v) => String(v == null ? "" : v).trim())
       .filter(Boolean)
       .filter((v, i, all) => all.indexOf(v) === i)
-      .join("\\n\\n");
-    wanted.set(`${target.kind || "action"}:${String(target.name).toLowerCase()}`, { name: target.name, kind: target.kind || "action", note });
+      .join("\n\n");
+    wanted.set(String(target.kind || "action") + ":" + String(target.name).toLowerCase(), {
+      name: target.name,
+      kind: target.kind || "action",
+      note,
+    });
   }
+  const startMarker = "<!-- DDB CUSTOM NOTE START -->";
+  const endMarker = "<!-- DDB CUSTOM NOTE END -->";
   for (const target of wanted.values()) {
     const matches = files.filter((file) => file.basename.toLowerCase() === String(target.name).toLowerCase());
     if (!matches.length) continue;
@@ -12970,10 +12976,20 @@ async function ddbApplyCustomValuesToNotes(app, values, targets) {
       ? matches.find((candidate) => hasSpellTag(getAllTags(app.metadataCache.getFileCache(candidate)) || [])) || matches[0]
       : matches[0];
     await app.vault.process(file, (content) => {
-      const heading = "## D&D Beyond Custom Note";
-      const section = new RegExp(`(?:\\\\r?\\\\n)*${heading.replace(/[.*+?^${}()|[\\\\]\\\\]/g, "\\\\  return parts.join("\n\n");
+      let next = String(content || "");
+      const startAt = next.indexOf(startMarker);
+      const endAt = startAt >= 0 ? next.indexOf(endMarker, startAt + startMarker.length) : -1;
+      if (startAt >= 0 && endAt >= 0) {
+        next = next.slice(0, startAt).replace(/\s+$/, "") + next.slice(endAt + endMarker.length);
+      }
+      next = next.replace(/\s+$/, "");
+      if (target.note) {
+        next += (next ? "\n\n" : "") + startMarker + "\n## D&D Beyond Custom Note\n\n" + target.note + "\n" + endMarker;
+      }
+      return next + (next ? "\n" : "");
+    });
+  }
 }
-
 function ddbCharacterSpells(char) {")}\\\\r?\\\\n[\\\\s\\\\S]*?(?=\\\\r?\\\\n#{1,2}\\\\s|$)`, "i");
       let next = String(content || "").replace(section, "").replace(/\\\\s+$/, "");
       if (target.note) next += `${next ? "\\\\n\\\\n" : ""}${heading}\\\\n\\\\n${target.note}`;
