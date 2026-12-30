@@ -10532,7 +10532,15 @@ class ActionsTracker extends MarkdownRenderChild {
       const cache = this.app.metadataCache.getFileCache(this.subFile);
       fm = (cache && cache.frontmatter) || {};
     }
-    const items = fm.actions_list || [];
+    const customValues = fm.dndbeyond_custom_values || {};
+    const customTargets = fm.dndbeyond_custom_value_targets || {};
+    const items = (fm.actions_list || []).map((item) => {
+      if (!item) return item;
+      const customNote = ddbCustomNoteForName(customValues, customTargets, item.name);
+      return customNote
+        ? { ...item, description: [String(item.description || "").trim(), customNote].filter(Boolean).join("\n\n") }
+        : item;
+    });
     const groups = ["Action", "Bonus Action", "Reaction", "Other"];
 
     // 2026-09-23: dropped the "Add Action" button, and later the same day
@@ -11596,6 +11604,16 @@ class SpellsTracker extends MarkdownRenderChild {
         });
         if (entry.isUpcast) nameSpan.createEl("span", { cls: "spell-upcast-tag", text: " \u2191" });
         if (!entry.isUpcast) {
+          const customNote = ddbCustomNoteForName(
+            spellFm.dndbeyond_custom_values || {},
+            spellFm.dndbeyond_custom_value_targets || {},
+            p.file.basename
+          );
+          if (customNote) {
+            nameSpan.style.whiteSpace = "normal";
+            nameSpan.style.overflow = "visible";
+            nameSpan.createEl("span", { cls: "ddb-custom-note", text: customNote });
+          }
           const classificationSelect = nameSpan.createEl("select", { cls: "deloaf-classification-select", attr: { "aria-label": "Deloaf classification override" } });
           for (const [value, label] of [["", "Automatic"], ["attack", "Attack"], ["attack / defence", "Attack / Defence"], ["defence", "Defence"], ["utility", "Utility"]]) {
             const option = classificationSelect.createEl("option", { text: label });
@@ -12888,6 +12906,95 @@ function ddbCharacterCustomValues(char) {
   return out;
 }
 
+function ddbCharacterCustomValueTargets(char) {
+  const targets = {};
+  const seen = new Set();
+  const add = (id, name, kind) => {
+    if (id == null || !String(name || "").trim()) return;
+    targets[String(id)] = { name: String(name).trim(), kind: kind || "action" };
+  };
+  const visit = (value, depth) => {
+    if (!value || typeof value !== "object" || depth > 12 || seen.has(value)) return;
+    seen.add(value);
+    if (Array.isArray(value)) {
+      for (const child of value) visit(child, depth + 1);
+      return;
+    }
+    const definition = value.definition && typeof value.definition === "object" ? value.definition : null;
+    const name = value.name || (definition && definition.name);
+    const kind = definition && definition.level != null ? "spell" : "action";
+    if (name) {
+      add(value.id, name, kind);
+      add(value.definitionId, name, kind);
+      if (definition) add(definition.id, definition.name || name, kind);
+    }
+    for (const child of Object.values(value)) visit(child, depth + 1);
+  };
+  visit(char, 0);
+  return targets;
+}
+
+function ddbCustomNoteForName(values, targets, name) {
+  const wanted = String(name || "").trim().toLowerCase();
+  if (!wanted) return "";
+  const parts = [];
+  for (const [id, row] of Object.entries(values || {})) {
+    const target = (targets || {})[id];
+    if (!target || String(target.name || "").trim().toLowerCase() !== wanted || !row) continue;
+    for (const candidate of [row.value, row.notes]) {
+      const text = String(candidate == null ? "" : candidate).trim();
+      if (text && !parts.includes(text)) parts.push(text);
+    }
+  }
+  return parts.join("\n\n");
+}
+
+async function ddbApplyCustomValuesToNotes(app, values, targets, previousTargets) {
+  if (!app || !app.vault || typeof app.vault.process !== "function") return;
+  const files = app.vault.getMarkdownFiles().filter((file) => !isTemplateNote(app, file));
+  const wanted = new Map();
+  for (const [id, target] of Object.entries(previousTargets || {})) {
+    if (target && target.name) {
+      wanted.set(String(target.kind || "action") + ":" + String(target.name).toLowerCase(), {
+        name: target.name, kind: target.kind || "action", note: "",
+      });
+    }
+  }
+  for (const [id, row] of Object.entries(values || {})) {
+    const target = (targets || {})[id];
+    if (!target || !target.name) continue;
+    const note = [row && row.value, row && row.notes]
+      .map((v) => String(v == null ? "" : v).trim())
+      .filter(Boolean)
+      .filter((v, i, all) => all.indexOf(v) === i)
+      .join("\n\n");
+    wanted.set(String(target.kind || "action") + ":" + String(target.name).toLowerCase(), {
+      name: target.name, kind: target.kind || "action", note,
+    });
+  }
+  const startMarker = "<!-- DDB CUSTOM NOTE START -->";
+  const endMarker = "<!-- DDB CUSTOM NOTE END -->";
+  for (const target of wanted.values()) {
+    const matches = files.filter((file) => file.basename.toLowerCase() === String(target.name).toLowerCase());
+    if (!matches.length) continue;
+    const file = target.kind === "spell"
+      ? matches.find((candidate) => hasSpellTag(getAllTags(app.metadataCache.getFileCache(candidate)) || [])) || matches[0]
+      : matches[0];
+    await app.vault.process(file, (content) => {
+      let next = String(content || "");
+      const startAt = next.indexOf(startMarker);
+      const endAt = startAt >= 0 ? next.indexOf(endMarker, startAt + startMarker.length) : -1;
+      if (startAt >= 0 && endAt >= 0) {
+        next = next.slice(0, startAt).replace(/\s+$/, "") + next.slice(endAt + endMarker.length);
+      }
+      next = next.replace(/\s+$/, "");
+      if (target.note) {
+        next += (next ? "\n\n" : "") + startMarker + "\n## D&D Beyond Custom Note\n\n" + target.note + "\n" + endMarker;
+      }
+      return next + (next ? "\n" : "");
+    });
+  }
+}
 function ddbCharacterSpells(char) {
   const list = [];
   if (char && Array.isArray(char.classSpells)) for (const cs of char.classSpells) for (const sp of (cs && cs.spells) || []) list.push(sp);
@@ -23597,15 +23704,23 @@ async function buildDdbRefreshChanges(app, mainFile, snap) {
 
   // ---- D&D Beyond custom values (spell/action notes and other values) ----
   const ddbCustomValues = (snap && snap.ddbCustomValues) || (fd && fd.ddbCustomValues) || ddbCharacterCustomValues(snap && snap.char);
+  const ddbCustomTargets = (snap && snap.ddbCustomTargets) || (fd && fd.ddbCustomTargets) || ddbCharacterCustomValueTargets(snap && snap.char);
   const currentCustomValues = {
     ...(spellFm.dndbeyond_custom_values || {}),
     ...(app.vault.getAbstractFileByPath(companionFilePath(app, mainFile, "Actions"))
       ? read(app.vault.getAbstractFileByPath(companionFilePath(app, mainFile, "Actions"))).dndbeyond_custom_values || {}
       : {}),
   };
-  if (JSON.stringify(currentCustomValues) !== JSON.stringify(ddbCustomValues || {})) {
+  const currentCustomTargets = {
+    ...(spellFm.dndbeyond_custom_value_targets || {}),
+    ...(app.vault.getAbstractFileByPath(companionFilePath(app, mainFile, "Actions"))
+      ? read(app.vault.getAbstractFileByPath(companionFilePath(app, mainFile, "Actions"))).dndbeyond_custom_value_targets || {}
+      : {}),
+  };
+  if (JSON.stringify(currentCustomValues) !== JSON.stringify(ddbCustomValues || {}) ||
+      JSON.stringify(currentCustomTargets) !== JSON.stringify(ddbCustomTargets || {})) {
     const custom = group("D&D Beyond custom notes");
-    add(custom, "Update custom values for spells and actions", true, { kind: "ddbCustomValues", values: ddbCustomValues || {} });
+    add(custom, "Update custom values for spells and actions", true, { kind: "ddbCustomValues", values: ddbCustomValues || {}, targets: ddbCustomTargets || {} });
   }
 
   // ---- Character basics (main note) ----
@@ -24044,6 +24159,7 @@ async function applyDdbRefreshChanges(app, mainFile, snap, picked, progress) {
   // ---- D&D Beyond custom values ----
   if (of("ddbCustomValues").length) {
     const values = of("ddbCustomValues")[0].values || {};
+    const targets = of("ddbCustomValues")[0].targets || {};
     for (const companion of ["Spells", "Actions"]) {
       const valueFile = await ensureCharacterFile(
         app, mainFile, companion,
@@ -24052,9 +24168,14 @@ async function applyDdbRefreshChanges(app, mainFile, snap, picked, progress) {
           : "---\ncssclasses:\n  - dnd-sheet\nactions_list: []\n---\n"
       );
       await app.fileManager.processFrontMatter(valueFile, (vfm) => {
+        // This namespace is D&D Beyond-managed: replace it on refresh so
+        // removed or cleared values do not linger, without touching unrelated
+        // frontmatter or locally authored descriptions.
         vfm.dndbeyond_custom_values = values;
+        vfm.dndbeyond_custom_value_targets = targets;
       });
     }
+    await ddbApplyCustomValuesToNotes(app, values, targets, currentCustomTargets);
   }
 
   // Feature uses that follow the level (Rage, Lucky, ...) catch up.
@@ -31227,11 +31348,12 @@ tags:
       featureDraft,
       spellSelections: matchedSpellNames.length ? [{ spellNames: matchedSpellNames }] : [],
       ddbCustomValues: ddbCharacterCustomValues(char),
+      ddbCustomTargets: ddbCharacterCustomValueTargets(char),
       gearItems,
     };
 
     if (opts && opts.snapshotOnly) {
-      return { char, formData, allMods, importedProficiencies, equippedFlags, unmatchedSpells, missingNotes, creatureEntries, ddbCustomValues: formData.ddbCustomValues };
+      return { char, formData, allMods, importedProficiencies, equippedFlags, unmatchedSpells, missingNotes, creatureEntries, ddbCustomValues: formData.ddbCustomValues, ddbCustomTargets: formData.ddbCustomTargets };
     }
 
     let newFile;
@@ -31272,8 +31394,10 @@ tags:
         );
         await this.app.fileManager.processFrontMatter(valueFile, (vfm) => {
           vfm.dndbeyond_custom_values = values;
+          vfm.dndbeyond_custom_value_targets = formData.ddbCustomTargets || {};
         });
       }
+      await ddbApplyCustomValuesToNotes(this.app, values, formData.ddbCustomTargets || {});
     } catch (e) {
       // Non-fatal: the character sheet remains usable if a companion is absent.
     }
