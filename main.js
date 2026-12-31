@@ -13438,9 +13438,23 @@ function fillDeloafTemplate(template, values, shadedFields = []) {
     const pad = 1.5;
     const ops = ["/Tx BMC", "q", `0 0 ${w.toFixed(2)} ${h.toFixed(2)} re W n`, "BT", "0.1 0.1 0.1 rg"];
     if (multiline) {
-      const lines = wrapHelvetica(text, w - 2 * pad, size);
+      // Wrap first, then fit the complete block to the field's height as well
+      // as its width. The Deloaf defenses field is unusually shallow; using a
+      // fixed font size can leave later lines outside its clipping rectangle.
+      let lines = wrapHelvetica(text, w - 2 * pad, size);
+      const minSize = name === "resistances" ? 2.5 : size * 0.55;
+      const availableHeight = Math.max(1, h - 2 * pad);
+      for (let attempt = 0; attempt < 40 && lines.length * size * 1.15 > availableHeight && size > minSize; attempt++) {
+        size = Math.max(minSize, size * 0.9);
+        lines = wrapHelvetica(text, w - 2 * pad, size);
+      }
+      // If the content is exceptionally long, use the exact remaining height
+      // rather than silently clipping the final lines.
+      if (lines.length * size * 1.15 > availableHeight && lines.length) {
+        size = Math.max(1.5, availableHeight / (lines.length * 1.15));
+      }
       const lh = size * 1.15;
-      ops.push(`/Helv ${size} Tf`);
+      ops.push(`/Helv ${size.toFixed(2)} Tf`);
       lines.forEach((ln, i) => {
         const bytes = winAnsiBytes(ln);
         ops.push(`1 0 0 1 ${pad} ${(h - pad - size * 0.9 - i * lh).toFixed(2)} Tm`, `(${pdfLiteral(bytes)}) Tj`);
